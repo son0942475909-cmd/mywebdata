@@ -19,5 +19,10 @@ Tài liệu tóm tắt 13 lớp bảo vệ từ ngoài vào trong áp dụng cho
     - Chỉ áp dụng tại khu Quản trị & Đối tác ở bản chạy thật (không can thiệp trang công khai, bỏ qua thiết bị cảm ứng/di động và chuẩn hóa tỷ lệ DPI để không khóa nhầm bàn phím ảo hay màn hình zoom 125%+).
     - Tắt ở bản chạy thật bằng `VITE_BLOCK_DEVTOOLS=0`.
 13. **Dữ liệu nội bộ tách riêng trên máy chủ (`/api/internal/projects`)**:
-    - 15 dự án chỉ thành viên, 13 quỹ căn nổi bật và tin dự án lưu trong `server/data/internal-projects.json`, không đóng gói vào bundle trình duyệt.
+    - Dữ liệu dự án nội bộ được lưu ngoài repository và cấu hình qua biến môi trường `INTERNAL_PROJECTS_PATH` (xem mẫu cấu trúc tại `internal-projects.example.json`), không đóng gói vào bundle trình duyệt và không đưa lên Git.
     - Máy chủ xác minh Firebase ID token và chỉ cấp dữ liệu cho Quản trị viên hoặc Đối tác đã kích hoạt; khách vãng lai/khách hàng bị từ chối (HTTP 401/403) và ghi vào nhật ký cảnh báo.
+
+## Lưu ý về dữ liệu cá nhân (PII) trong tệp sao lưu lead
+- Khi cấu hình `SECURITY_LOG_DIR`, endpoint `/api/leads/public` sẽ ghi dự phòng đăng ký khách hàng vào `leads-backup.jsonl` (tự động xoay vòng khi vượt **5 MB**, giữ tối đa **3 tệp**: `leads-backup.jsonl`, `.1`, `.2`).
+- **Tệp `leads-backup.jsonl` chứa họ tên và số điện thoại khách hàng (PII).** Bắt buộc lưu ở thư mục nội bộ được giới hạn quyền truy cập hệ điều hành (ví dụ `chmod 600`), không đưa vào Git (`security-logs/` đã nằm trong `.gitignore`) và không chia sẻ ra ngoài.
+

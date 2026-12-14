@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AlertManager, isSafeWebhookUrl, sanitizeAlertText } from './alerts.ts';
@@ -613,3 +614,65 @@ test('Test 15: HTTP compression selects Brotli/Gzip and skips already-compressed
   assert.equal(isCompressibleContentType('image/webp'), false);
   assert.equal(isCompressibleContentType('image/jpeg'), false);
 });
+
+test('Test 16: PublicLeadVault generates server UUIDs, never overwrites duplicate client ids, and rotates JSONL logs', () => {
+  const vault = new PublicLeadVault();
+  const sharedClientId = 'lead-shared-123';
+
+  const first = vault.submit('198.51.100.11', {
+    id: sharedClientId,
+    fullName: 'Nguyễn Văn A',
+    phone: '0912345678',
+    interest: 'Phân khu A',
+  });
+  const second = vault.submit('198.51.100.11', {
+    id: sharedClientId,
+    fullName: 'Trần Thị B',
+    phone: '0987654321',
+    interest: 'Phân khu B',
+  });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.ok(first.lead && second.lead);
+  assert.notEqual(first.lead.id, second.lead.id);
+  assert.notEqual(first.lead.id, sharedClientId);
+  assert.equal(first.lead.clientId, sharedClientId);
+  assert.equal(second.lead.clientId, sharedClientId);
+
+  // Re-submitting with the server-generated id of the first lead must also NOT overwrite it
+  const replay = vault.submit('198.51.100.12', {
+    id: first.lead.id,
+    fullName: 'Ghi Đè Thử',
+    phone: '0900000001',
+    interest: 'Phân khu C',
+  });
+  assert.equal(replay.ok, true);
+  assert.equal(vault.listRecent().length, 3);
+  const originalStillIntact = vault.listRecent().find((l) => l.id === first.lead!.id);
+  assert.equal(originalStillIntact?.fullName, 'Nguyễn Văn A');
+
+  // Verify JSONL rotation keeps at most 3 files (leads-backup.jsonl, .1, .2)
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vml-lead-rot-'));
+  try {
+    const rotatingVault = new PublicLeadVault({
+      logDir: tmpDir,
+      maxFileBytes: 220,
+      maxFiles: 3,
+    });
+    for (let i = 0; i < 6; i += 1) {
+      const r = rotatingVault.submit(`198.51.100.${50 + i}`, {
+        fullName: `Khách Rotation ${i}`,
+        phone: '0912345678',
+        interest: 'Phân khu A · Ven hồ nghỉ dưỡng khoáng nóng',
+      });
+      assert.equal(r.ok, true);
+    }
+    const files = fs.readdirSync(tmpDir).filter((f) => f.startsWith('leads-backup.jsonl'));
+    assert.ok(files.length >= 2 && files.length <= 3, `Expected 2..3 rotated files, got ${files.join(', ')}`);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'leads-backup.jsonl.3')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
