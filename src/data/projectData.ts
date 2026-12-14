@@ -18,12 +18,12 @@ import type {
 } from '../types/realEstate';
 
 export const PROJECT_IMAGES = {
-  heroHotel: '/src/assets/images/hero_resort_hotel_1797145510184.jpg',
-  lakeVilla: '/src/assets/images/subdivision_lake_villa_1797145510829.jpg',
-  forestOnsen: '/src/assets/images/subdivision_forest_onsen_1797145511377.jpg',
-  golfMansion: '/src/assets/images/subdivision_golf_mansion_1797145515140.jpg',
-  vinwondersNight: '/src/assets/images/gallery_vinwonders_night_1797145514496.jpg',
-  resortAerial: '/src/assets/images/gallery_resort_aerial_1797145514545.jpg',
+  heroHotel: '/src/assets/images/hero_resort_hotel_1797145510184.webp',
+  lakeVilla: '/src/assets/images/subdivision_lake_villa_1797145510829.webp',
+  forestOnsen: '/src/assets/images/subdivision_forest_onsen_1797145511377.webp',
+  golfMansion: '/src/assets/images/subdivision_golf_mansion_1797145515140.webp',
+  vinwondersNight: '/src/assets/images/gallery_vinwonders_night_1797145514496.webp',
+  resortAerial: '/src/assets/images/gallery_resort_aerial_1797145514545.webp',
 } as const;
 
 export const HEADLINE_METRICS = [
@@ -75,7 +75,7 @@ export const SUBDIVISIONS: SubdivisionMeta[] = [
     highlight: 'Không gian mặt nước phía Tây Bắc',
     description:
       'Bố trí phía Tây Bắc dự án, bám theo hệ thống hồ và mặt nước cảnh quan. Số lượng căn chính thức chưa công bố.',
-    image: '',
+    image: PROJECT_IMAGES.lakeVilla,
     distribution: { available: 46, reserved: 22, deposited: 14, sold: 18 },
   },
   {
@@ -87,7 +87,7 @@ export const SUBDIVISIONS: SubdivisionMeta[] = [
     highlight: 'Không gian rừng xanh phía Nam',
     description:
       'Nằm phía Nam dự án, tiếp giáp địa hình núi rừng và gắn với vùng du lịch suối khoáng nóng Mỹ Lâm. Cơ cấu căn chi tiết chờ công bố mở bán.',
-    image: '',
+    image: PROJECT_IMAGES.forestOnsen,
     distribution: { available: 52, reserved: 19, deposited: 12, sold: 17 },
   },
   {
@@ -99,7 +99,7 @@ export const SUBDIVISIONS: SubdivisionMeta[] = [
     highlight: 'Gắn sân golf 18 hố ~109 ha',
     description:
       'Trải rộng khu vực trung tâm với địa thế đồi cao ôm quanh sân golf 18 hố (~109 ha). Bảng hàng chính thức chưa công bố.',
-    image: '',
+    image: PROJECT_IMAGES.golfMansion,
     distribution: { available: 38, reserved: 25, deposited: 16, sold: 21 },
   },
   {
@@ -111,7 +111,7 @@ export const SUBDIVISIONS: SubdivisionMeta[] = [
     highlight: 'Cửa ngõ giao thương Quốc lộ 37',
     description:
       'Tọa lạc phía Bắc tiếp giáp Quốc lộ 37, đóng vai trò cửa ngõ đón khách du lịch vào quần thể suối khoáng nóng Mỹ Lâm.',
-    image: '',
+    image: PROJECT_IMAGES.resortAerial,
     distribution: { available: 41, reserved: 20, deposited: 15, sold: 24 },
   },
 ];

@@ -81,3 +81,63 @@ html {
   }
 }
 
+
+/* ------------------------------------------------------------------
+ * Staff workspace dark theme
+ * Applied when AdminLayout resolves workspaceTheme (dark / auto at night /
+ * system dark) and sets data-admin-theme="dark" on its root.
+ * Views use hard-coded light hex utilities (bg-[#F9F7F1], text-[#15241F], ...),
+ * so we remap the light palette families here instead of touching ~40 files.
+ * Selectors match only base tokens (preceded by start or a space) so variant
+ * classes like hover:bg-[#EFEAD9] are not affected.
+ * ------------------------------------------------------------------ */
+[data-admin-theme='dark'] {
+  color-scheme: dark;
+  --admin-surface: #18211d;
+  --admin-surface-2: #1f2a25;
+  --admin-border: #2c3a34;
+  --admin-text: #e6ece9;
+  --admin-text-muted: #a9b5af;
+  --admin-accent-text: #7fd1a8;
+}
+
+[data-admin-theme='dark'] :is([class^='bg-white'], [class*=' bg-white'], [class^='bg-[#F'], [class*=' bg-[#F'], [class^='bg-[#E'], [class*=' bg-[#E']) {
+  background-color: var(--admin-surface);
+}
+[data-admin-theme='dark'] :is([class^='bg-[#FA'], [class*=' bg-[#FA'], [class^='bg-[#F4'], [class*=' bg-[#F4'], [class^='bg-[#F1'], [class*=' bg-[#F1'], [class^='bg-[#ED'], [class*=' bg-[#ED'], [class^='bg-[#EF'], [class*=' bg-[#EF']) {
+  background-color: var(--admin-surface-2);
+}
+[data-admin-theme='dark'] :is([class^='bg-[#D9'], [class*=' bg-[#D9']) {
+  background-color: #2f3d37;
+}
+
+[data-admin-theme='dark'] :is([class^='text-[#1'], [class*=' text-[#1'], [class^='text-[#2'], [class*=' text-[#2'], [class^='text-[#3'], [class*=' text-[#3'], [class^='text-[#4'], [class*=' text-[#4']) {
+  color: var(--admin-text);
+}
+[data-admin-theme='dark'] :is([class^='text-[#5'], [class*=' text-[#5'], [class^='text-[#6'], [class*=' text-[#6'], [class^='text-[#7'], [class*=' text-[#7']) {
+  color: var(--admin-text-muted);
+}
+[data-admin-theme='dark'] :is([class^='text-[#0'], [class*=' text-[#0']) {
+  color: var(--admin-accent-text);
+}
+
+[data-admin-theme='dark'] :is([class*='border-[#E'], [class*='border-[#D'], [class*='divide-[#E']) {
+  border-color: var(--admin-border);
+}
+
+[data-admin-theme='dark'] [class*='hover:bg-[#']:not([class^='bg-[#0'], [class*=' bg-[#0'], [class*='hover:bg-[#0']):hover,
+[data-admin-theme='dark'] [class*='hover:bg-white']:hover {
+  background-color: #26332d;
+}
+
+/* Keep primary action buttons readable (white text on brand green) */
+[data-admin-theme='dark'] :is([class^='bg-[#0'], [class*=' bg-[#0']) {
+  color: #fff;
+}
+
+[data-admin-theme='dark'] :is(input, select, textarea) {
+  color: var(--admin-text);
+}
+[data-admin-theme='dark'] :is(input, textarea)::placeholder {
+  color: #7d8a84;
+}

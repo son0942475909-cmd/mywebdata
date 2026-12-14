@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
   Building2,
   MapPin,
+  Menu,
   MessageCircle,
   PhoneCall,
   RotateCcw,
@@ -24,7 +25,9 @@ import {
 } from '../../data/partnerProjects';
 import { useSpringTown } from '../../services/store';
 import { getRoleLabel, resolvePortalViewForRole } from '../../utils/realEstateLogic';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { ProjectInsights } from '../shared/ProjectInsights';
+import { QuickConsultModal } from './QuickConsultModal';
 
 const REGIONS: (ProjectRegion | 'Tất cả')[] = ['Tất cả', 'Miền Bắc', 'Miền Trung', 'Miền Nam'];
 const PROJECT_TYPES: (ProjectType | 'Tất cả')[] = [
@@ -57,7 +60,7 @@ function getCleanHotline(raw: string): { display: string; digits: string } {
 }
 
 export function OtherProjectsView() {
-  const { siteConfig, navigate, setSelectedInterestPrefill, activeRole } = useSpringTown();
+  const { siteConfig, navigate, activeRole } = useSpringTown();
 
   const [query, setQuery] = useState('');
   const [region, setRegion] = useState<ProjectRegion | 'Tất cả'>('Tất cả');
@@ -100,13 +103,34 @@ export function OtherProjectsView() {
     setDeveloperGroup('Tất cả');
   };
 
+  const [consultTarget, setConsultTarget] = useState<{ interest: string; title: string } | null>(
+    null,
+  );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const closeDetail = useCallback(() => setSelectedProject(null), []);
+  const closeConsult = useCallback(() => setConsultTarget(null), []);
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
+
+  useModalBehavior(selectedProject !== null && consultTarget === null, closeDetail);
+  useModalBehavior(mobileMenuOpen, closeMobileMenu, { lockScroll: false });
+
   const handleRequestConsultation = (project: CatalogProject) => {
-    setSelectedInterestPrefill(`Dự án ${project.name} (${project.province})`);
     setSelectedProject(null);
-    navigate('public');
-    window.setTimeout(() => {
-      document.getElementById('dang-ky')?.scrollIntoView({ behavior: 'smooth' });
-    }, 120);
+    setConsultTarget({
+      interest: `Dự án ${project.name} (${project.province})`,
+      title: project.name,
+    });
+  };
+
+  const handleGeneralConsultation = () => {
+    setMobileMenuOpen(false);
+    setConsultTarget({ interest: 'Tư vấn danh mục dự án phân phối', title: 'Tư vấn chọn dự án phù hợp' });
+  };
+
+  const goToPortal = () => {
+    setMobileMenuOpen(false);
+    navigate(activeRole ? resolvePortalViewForRole(activeRole) : 'login');
   };
 
   const { display: hotlineDisplay, digits: hotlineDigits } = getCleanHotline(siteConfig.hotline);
@@ -160,19 +184,68 @@ export function OtherProjectsView() {
             </a>
             <button
               type="button"
-              onClick={() => {
-                navigate('public');
-                window.setTimeout(() => {
-                  document.getElementById('dang-ky')?.scrollIntoView({ behavior: 'smooth' });
-                }, 120);
-              }}
-              className="inline-flex items-center px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={handleGeneralConsultation}
+              className="hidden sm:inline-flex items-center px-4 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               style={{ backgroundColor: 'var(--accent-primary)' }}
             >
               Đăng ký tư vấn
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="projects-mobile-menu"
+              className="md:hidden p-2 -mr-2 rounded-lg text-[#12201C] hover:bg-[#EAE2D9] cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <nav
+            id="projects-mobile-menu"
+            aria-label="Menu di động"
+            className="md:hidden border-t border-[#E0D8CE] bg-[#F4EFEA] px-6 py-4 space-y-1"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                navigate('public');
+              }}
+              className="block w-full text-left py-3 text-sm font-medium text-[#33413B] border-b border-[#E7E0D6] cursor-pointer"
+            >
+              Vinhomes Mỹ Lâm
+            </button>
+            <span className="block py-3 text-sm font-semibold text-[#1B4332] border-b border-[#E7E0D6]">
+              Dự án khác (đang xem)
+            </span>
+            <button
+              type="button"
+              onClick={goToPortal}
+              className="block w-full text-left py-3 text-sm font-semibold text-[#1B4332] border-b border-[#E7E0D6] cursor-pointer"
+            >
+              {portalLinkLabel}
+            </button>
+            <a
+              href={`tel:${hotlineDigits}`}
+              className="flex items-center gap-2 py-3 text-sm font-semibold font-mono-tabular text-[#1B4332]"
+            >
+              <PhoneCall className="w-4 h-4" aria-hidden="true" />
+              {hotlineDisplay}
+            </a>
+            <button
+              type="button"
+              onClick={handleGeneralConsultation}
+              className="w-full mt-2 h-11 rounded-xl text-sm font-semibold text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-primary)' }}
+            >
+              Đăng ký tư vấn
+            </button>
+          </nav>
+        )}
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-6 lg:px-10 py-10 lg:py-14 space-y-8">
@@ -566,6 +639,14 @@ export function OtherProjectsView() {
           </div>
         </div>
       )}
+
+      <QuickConsultModal
+        interest={consultTarget?.interest ?? null}
+        title={consultTarget?.title ?? ''}
+        hotlineDisplay={hotlineDisplay}
+        hotlineDigits={hotlineDigits}
+        onClose={closeConsult}
+      />
 
       {/* Two Compact Floating Action Buttons Bottom-Right (Zalo + Call) */}
       <div

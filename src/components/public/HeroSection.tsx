@@ -82,6 +82,10 @@ export function HeroSection({
               <img
                 src={PROJECT_IMAGES.heroHotel}
                 alt="Khách sạn nghỉ dưỡng khoáng nóng Vinhomes Mỹ Lâm ban ngày"
+                width={1376}
+                height={768}
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full lg:h-full object-cover object-center"
               />

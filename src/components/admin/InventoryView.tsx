@@ -3,6 +3,7 @@ import { Plus, Search, X } from 'lucide-react';
 import type { SubdivisionId, UnitStatus, UnitType } from '../../types/realEstate';
 import { filterUnits, validateUnitInput } from '../../utils/realEstateLogic';
 import { useSpringTown } from '../../services/store';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 const STATUS_OPTIONS: UnitStatus[] = ['Còn hàng', 'Đang giữ chỗ', 'Đã đặt cọc', 'Đã bán'];
 const UNIT_TYPES: UnitType[] = [
@@ -22,6 +23,7 @@ export function InventoryView() {
   const [priceDraft, setPriceDraft] = useState('');
 
   const [showAddModal, setShowAddModal] = useState(false);
+  useModalBehavior(showAddModal, () => setShowAddModal(false));
   const [newCode, setNewCode] = useState('');
   const [newType, setNewType] = useState<UnitType>('Biệt thự song lập');
   const [newLotSpec, setNewLotSpec] = useState('Lô 9x18 · 3 tầng');
