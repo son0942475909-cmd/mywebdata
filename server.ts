@@ -355,23 +355,22 @@ async function startServer() {
     }
   });
 
-  // Dynamic sitemap.xml so <loc> always matches the deployed host/protocol
-  app.get('/sitemap.xml', (req: Request, res: Response) => {
-    const rawHost = (req.get('host') || 'vinhomesmylam.vn').trim();
-    const safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ? rawHost : 'vinhomesmylam.vn';
-    const proto = req.protocol === 'https' ? 'https' : 'http';
-    const origin = `${proto}://${safeHost}`;
+  // Sitemap served from a single canonical origin (SITE_ORIGIN env var, never from untrusted Host headers)
+  const SITE_ORIGIN = (process.env.SITE_ORIGIN || 'https://vinhomesmylam.vn')
+    .trim()
+    .replace(/\/+$/, '');
+  app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const lastmod = '2026-12-14';
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>${origin}/</loc>
+    <loc>${SITE_ORIGIN}/</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>${origin}/du-an</loc>
+    <loc>${SITE_ORIGIN}/du-an</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
