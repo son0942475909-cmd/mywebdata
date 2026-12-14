@@ -7,16 +7,20 @@ import type { NextFunction, Request, Response } from 'express';
 import { AlertManager, isSafeWebhookUrl, sanitizeAlertText } from './alerts.ts';
 import {
   AiQuotaLimiter,
+  buildFirestoreUserDocUrl,
   extractBearerToken,
   parseAdminEmails,
+  readDefaultFirestoreDatabaseId,
   verifyFirebaseIdToken,
   verifyInternalPortalAccess,
 } from './auth.ts';
 import {
   buildSecurityHeaders,
   inspectRequestThreat,
+  isStaticAssetRequest,
   SecurityController,
 } from './firewall.ts';
+import { PublicLeadVault } from './leadsBackup.ts';
 
 function createMockReqRes(overrides: {
   ip?: string;
@@ -515,3 +519,86 @@ test('12. Layer 13 verifyInternalPortalAccess enforces Admin/active Partner RBAC
   assert.equal(/\b0[35789]\d{8}\b/.test(rawJson), false);
 });
 
+// Test 13: Named Firestore Database ID for Partners & zero leaked files in public/assets/aistudio
+test('13. Partner Firestore verifier targets named firestoreDatabaseId and public directory leaks zero internal configs', () => {
+  const dbId = readDefaultFirestoreDatabaseId();
+  assert.notEqual(dbId, '(default)', 'Named Firestore databaseId must be loaded from firebase-applet-config.json');
+  const docUrl = buildFirestoreUserDocUrl('zesty-mediator-25jvd', 'partner-uid-1');
+  assert.ok(docUrl.includes(`/databases/${encodeURIComponent(dbId)}/documents/users/partner-uid-1`));
+
+  const leakedDir = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
+  assert.equal(fs.existsSync(leakedDir), false, 'public/assets/aistudio must not exist');
+});
+
+// Test 14: Static asset exemption prevents office NAT auto-ban & PublicLeadVault guarantees zero lead loss
+test('14. Firewall exempts safe static assets from rate-limit exhaustion and PublicLeadVault validates/backs up leads', () => {
+  assert.equal(isStaticAssetRequest('GET', '/assets/index-abc123.js'), true);
+  assert.equal(isStaticAssetRequest('GET', '/src/assets/images/hero.jpg'), true);
+  assert.equal(isStaticAssetRequest('GET', '/api/internal/projects'), false);
+  assert.equal(isStaticAssetRequest('POST', '/assets/index-abc123.js'), false);
+
+  const ctrl = new SecurityController({ rateLimitPerMinute: 10, apiRateLimitPerMinute: 5 });
+  const mw = ctrl.firewallMiddleware();
+  // 25 concurrent static asset loads from shared office Wi-Fi IP must all pass without 429
+  for (let i = 0; i < 25; i += 1) {
+    const assetReq = createMockReqRes({
+      ip: '198.51.100.77',
+      method: 'GET',
+      path: `/assets/chunk-${i}.js`,
+    });
+    mw(assetReq.req, assetReq.res, assetReq.next);
+    assert.equal(assetReq.getResult().nextCalled, true);
+  }
+
+  // PublicLeadVault validation, honeypot trap, and rate limit
+  let now = 1_700_000_000_000;
+  const vault = new PublicLeadVault({ nowFn: () => now });
+
+  const badLead = vault.submit('203.0.113.88', { fullName: 'A', phone: '123', interest: '' });
+  assert.equal(badLead.ok, false);
+  assert.equal(badLead.status, 400);
+
+  const botLead = vault.submit('203.0.113.88', {
+    fullName: 'Spam Bot',
+    phone: '0912345678',
+    interest: 'Phân khu A',
+    honeypot: 'https://evil.bot',
+  });
+  assert.equal(botLead.ok, true);
+  assert.equal(botLead.silentDrop, true);
+  assert.equal(vault.listRecent().length, 0);
+
+  for (let i = 0; i < 5; i += 1) {
+    const okLead = vault.submit('203.0.113.89', {
+      id: `lead-test-${i}`,
+      fullName: `Khách hàng ${i}`,
+      phone: '0912 345 678',
+      interest: 'Phân khu A · Ven hồ',
+    });
+    assert.equal(okLead.ok, true);
+  }
+  assert.equal(vault.listRecent().length, 5);
+
+  const sixthLead = vault.submit('203.0.113.89', {
+    fullName: 'Khách vượt ngưỡng',
+    phone: '0912 345 678',
+    interest: 'Phân khu B',
+  });
+  assert.equal(sixthLead.ok, false);
+  assert.equal(sixthLead.status, 429);
+});
+
+
+
+test('Test 15: HTTP compression selects Brotli/Gzip and skips already-compressed media', async () => {
+  const { isCompressibleContentType, selectContentEncoding } = await import('./compression.ts');
+  assert.equal(selectContentEncoding('gzip, deflate, br'), 'br');
+  assert.equal(selectContentEncoding('gzip, deflate'), 'gzip');
+  assert.equal(selectContentEncoding(undefined), null);
+  assert.equal(isCompressibleContentType('text/html; charset=utf-8'), true);
+  assert.equal(isCompressibleContentType('application/javascript; charset=utf-8'), true);
+  assert.equal(isCompressibleContentType('application/json'), true);
+  assert.equal(isCompressibleContentType('image/svg+xml'), true);
+  assert.equal(isCompressibleContentType('image/webp'), false);
+  assert.equal(isCompressibleContentType('image/jpeg'), false);
+});

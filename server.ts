@@ -17,6 +17,8 @@ import {
   createSecurityControllerFromEnv,
   normalizeClientIp,
 } from './server/firewall.ts';
+import { PublicLeadVault, type LeadSubmissionInput } from './server/leadsBackup.ts';
+import { createCompressionMiddleware } from './server/compression.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +53,9 @@ async function startServer() {
     perMinute: security.aiPerMinute,
     perDay: security.aiPerDay,
   });
+  const leadVault = new PublicLeadVault({
+    logDir: process.env.SECURITY_LOG_DIR,
+  });
 
   if (security.trustProxyValue !== false) {
     app.set('trust proxy', security.trustProxyValue);
@@ -58,6 +63,9 @@ async function startServer() {
 
   // Layer 5: Security headers & CSP
   app.use(security.headersMiddleware());
+
+  // HTTP response compression (Brotli / Gzip via node:zlib)
+  app.use(createCompressionMiddleware());
 
   // Body parsing (accepts both JSON API payloads and browser CSP reports)
   app.use(
@@ -108,6 +116,32 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // Zero-loss public lead backup & instant Telegram/Webhook alert
+  app.post('/api/leads/public', async (req, res) => {
+    const ip = normalizeClientIp(req.ip || req.socket?.remoteAddress);
+    const result = leadVault.submit(ip, (req.body ?? {}) as LeadSubmissionInput);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    if (result.lead && !result.silentDrop) {
+      void alertManager.sendLeadNotification({
+        fullName: result.lead.fullName,
+        phone: result.lead.phone,
+        interest: result.lead.interest,
+        source: result.lead.source,
+      });
+    }
+    return res.json({ ok: true, lead: result.lead ?? null });
+  });
+
+  // Admin-only endpoint to retrieve backed-up public leads
+  app.get('/api/leads/backup', async (req, res) => {
+    const adminUser = await requireVerifiedAdmin(req, res);
+    if (!adminUser) return;
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ ok: true, leads: leadVault.listRecent(100) });
   });
 
   // Layer 5: Browser CSP violation report collector
@@ -311,6 +345,34 @@ async function startServer() {
     }
   });
 
+  // Dynamic sitemap.xml so <loc> always matches the deployed host/protocol
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const rawHost = (req.get('host') || 'vinhomesmylam.vn').trim();
+    const safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ? rawHost : 'vinhomesmylam.vn';
+    const proto = req.protocol === 'https' ? 'https' : 'http';
+    const origin = `${proto}://${safeHost}`;
+    const lastmod = '2026-12-14';
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${origin}/</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>${origin}/du-an</loc>
+    <lastmod>${lastmod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+</urlset>
+`;
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(xml);
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -320,8 +382,33 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    // Hashed Vite chunks (JS/CSS): safe to cache immutably for 1 year
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      }),
+    );
+    // Static project images: cache for 30 days
+    app.use(
+      '/src/assets',
+      express.static(path.join(distDir, 'src/assets'), {
+        maxAge: '30d',
+      }),
+    );
+    app.use(
+      express.static(distDir, {
+        maxAge: '1d',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
