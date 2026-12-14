@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  --accent-primary: #1B4332;
+  --accent-hover: #123124;
+  --accent-soft: #EDF4F0;
+  --accent-border: #C7D9CF;
+  --accent-bronze: #D4A373;
+  --surface-cream: #F4EFEA;
+}
+
+[data-accent="forest"] {
+  --accent-primary: #1B4332;
+  --accent-hover: #123124;
+  --accent-soft: #EDF4F0;
+  --accent-border: #C7D9CF;
+  --accent-bronze: #D4A373;
+}
+
+[data-accent="jade"] {
+  --accent-primary: #0F5143;
+  --accent-hover: #0B3E33;
+  --accent-soft: #EBF3F0;
+  --accent-border: #C4DAD3;
+  --accent-bronze: #9C7840;
+}
+
+[data-accent="obsidian"] {
+  --accent-primary: #182226;
+  --accent-hover: #0D1417;
+  --accent-soft: #EEF1F2;
+  --accent-border: #CFD6D9;
+  --accent-bronze: #D4A373;
+}
+
+[data-accent="bronze"] {
+  --accent-primary: #7C582B;
+  --accent-hover: #62441F;
+  --accent-soft: #F7F2EB;
+  --accent-border: #E2D3BE;
+  --accent-bronze: #1B4332;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+@media print {
+  html.screen-guard-active body {
+    display: none !important;
+  }
+}
+
