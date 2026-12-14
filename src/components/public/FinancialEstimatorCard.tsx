@@ -83,7 +83,7 @@ export function FinancialEstimatorCard({ onApplyToForm }: FinancialEstimatorCard
                 <input
                   id="est-equity"
                   type="range"
-                  min={20}
+                  min={10}
                   max={70}
                   step={5}
                   value={equityPercent}
