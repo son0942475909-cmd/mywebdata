@@ -568,3 +568,18 @@ test('financial estimator computes monthly annuity, declining balance, and forma
   assert.equal(formatVndMillion(2400), '2,4 tỷ');
   assert.equal(formatVndMillion(48.5), '48,5 triệu');
 });
+
+test('financial estimator matches 8B / 30% equity / 20y / 8.5% benchmark (~48.6M annuity, ~63.0M first-month declining)', async () => {
+  const { calculateFinancialEstimate } = await import('./financialEstimate');
+  const res = calculateFinancialEstimate({
+    propertyPriceBillion: 8,
+    equityPercent: 30,
+    loanYears: 20,
+    annualRatePercent: 8.5,
+  });
+  assert.equal(res.equityMillion, 2400);
+  assert.equal(res.loanMillion, 5600);
+  // 5,600M @ 8.5%/yr for 240 months: annuity = 48.6M/mo, first-month declining = 5600/240 + 5600*(0.085/12) = 63.0M/mo
+  assert.equal(res.monthlyAnnuityMillion, 48.6);
+  assert.equal(res.firstMonthDecliningMillion, 63);
+});

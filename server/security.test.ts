@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AlertManager, isSafeWebhookUrl, sanitizeAlertText } from './alerts.ts';
@@ -500,9 +501,21 @@ test('12. Layer 13 verifyInternalPortalAccess enforces Admin/active Partner RBAC
   assert.equal(overview.layers.length, 13);
   assert.equal(overview.layers[12].id, 13);
 
-  // Verify server-only internal-projects.json dataset integrity (15 member projects, 13 featured units, zero phone PII)
+  // parseAdminEmails must NEVER grant fallback admin when ADMIN_EMAILS is missing or empty
+  assert.equal(parseAdminEmails(undefined).size, 0);
+  assert.equal(parseAdminEmails('').size, 0);
+  assert.equal(parseAdminEmails('   ').size, 0);
+
+  // Private internal-projects.json must NOT be tracked inside server/data/
+  assert.equal(
+    fs.existsSync(path.resolve(process.cwd(), 'server', 'data', 'internal-projects.json')),
+    false,
+    'server/data/internal-projects.json must not exist in repository',
+  );
+
+  // Verify public internal-projects.example.json template structure & zero phone PII
   const rawJson = fs.readFileSync(
-    path.resolve(process.cwd(), 'server', 'data', 'internal-projects.json'),
+    path.resolve(process.cwd(), 'internal-projects.example.json'),
     'utf-8',
   );
   const parsed = JSON.parse(rawJson) as {
@@ -510,12 +523,11 @@ test('12. Layer 13 verifyInternalPortalAccess enforces Admin/active Partner RBAC
     featuredUnits: { id: string; code: string; priceLabelType: string }[];
     projectNews: { id: string; title: string }[];
   };
-  assert.equal(parsed.memberProjects.length, 15);
-  assert.ok(parsed.memberProjects.some((p) => p.name === 'Masteri Era Landmark'));
+  assert.ok(parsed.memberProjects.length >= 1);
   assert.ok(parsed.memberProjects.every((p) => p.memberOnly === true));
-  assert.equal(parsed.featuredUnits.length, 13);
-  assert.ok(parsed.projectNews.length >= 8);
-  // No Vietnamese mobile phone numbers leaked in internal data
+  assert.ok(parsed.featuredUnits.length >= 1);
+  assert.ok(parsed.projectNews.length >= 1);
+  // No Vietnamese mobile phone numbers leaked in example data
   assert.equal(/\b0[35789]\d{8}\b/.test(rawJson), false);
 });
 
@@ -537,7 +549,11 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
   assert.equal(isStaticAssetRequest('GET', '/api/internal/projects'), false);
   assert.equal(isStaticAssetRequest('POST', '/assets/index-abc123.js'), false);
 
-  const ctrl = new SecurityController({ rateLimitPerMinute: 10, apiRateLimitPerMinute: 5 });
+  const ctrl = new SecurityController({
+    isProduction: true,
+    rateLimitPerMinute: 10,
+    apiRateLimitPerMinute: 5,
+  });
   const mw = ctrl.firewallMiddleware();
   // 25 concurrent static asset loads from shared office Wi-Fi IP must all pass without 429
   for (let i = 0; i < 25; i += 1) {
@@ -549,6 +565,25 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
     mw(assetReq.req, assetReq.res, assetReq.next);
     assert.equal(assetReq.getResult().nextCalled, true);
   }
+
+  // Arbitrary extension paths (GET /abc.png, GET /x/y.js) and dev paths in prod must NOT bypass rate limits
+  assert.equal(isStaticAssetRequest('GET', '/abc.png', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/x/y.js', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/@vite/client', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/@vite/client', false), true);
+
+  for (let i = 0; i < 10; i += 1) {
+    const reqPath = i % 2 === 0 ? '/abc.png' : '/x/y.js';
+    const r = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: reqPath });
+    mw(r.req, r.res, r.next);
+    assert.equal(r.getResult().nextCalled, true);
+  }
+  const blockedPng = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: '/abc.png' });
+  mw(blockedPng.req, blockedPng.res, blockedPng.next);
+  assert.equal(blockedPng.getResult().statusCode, 429);
+  const blockedJs = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: '/x/y.js' });
+  mw(blockedJs.req, blockedJs.res, blockedJs.next);
+  assert.equal(blockedJs.getResult().statusCode, 429);
 
   // PublicLeadVault validation, honeypot trap, and rate limit
   let now = 1_700_000_000_000;
@@ -590,15 +625,132 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
 
 
 
-test('Test 15: HTTP compression selects Brotli/Gzip and skips already-compressed media', async () => {
-  const { isCompressibleContentType, selectContentEncoding } = await import('./compression.ts');
-  assert.equal(selectContentEncoding('gzip, deflate, br'), 'br');
-  assert.equal(selectContentEncoding('gzip, deflate'), 'gzip');
-  assert.equal(selectContentEncoding(undefined), null);
-  assert.equal(isCompressibleContentType('text/html; charset=utf-8'), true);
-  assert.equal(isCompressibleContentType('application/javascript; charset=utf-8'), true);
-  assert.equal(isCompressibleContentType('application/json'), true);
-  assert.equal(isCompressibleContentType('image/svg+xml'), true);
-  assert.equal(isCompressibleContentType('image/webp'), false);
-  assert.equal(isCompressibleContentType('image/jpeg'), false);
+test('Test 15: Standard compression middleware compresses >=1KB text, respects HEAD and no-transform', async () => {
+  const { default: compression } = await import('compression');
+  const { default: express } = await import('express');
+  const zlib = await import('node:zlib');
+
+  const app = express();
+  app.use(compression({ threshold: 1024 }));
+  app.get('/big', (_req, res) => {
+    res.type('text/plain').send('Vinhomes My Lam '.repeat(200));
+  });
+  app.get('/no-transform', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-transform');
+    res.type('text/plain').send('Vinhomes My Lam '.repeat(200));
+  });
+
+  const srv = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const addr = srv.address();
+    assert.ok(addr && typeof addr === 'object');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    // GET /big with Accept-Encoding: gzip must be gzip-compressed and decompress cleanly
+    const http = await import('node:http');
+    const getRaw = (pathStr: string, method = 'GET') =>
+      new Promise<{ status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer }>(
+        (resolve, reject) => {
+          const req = http.request(
+            `${base}${pathStr}`,
+            { method, headers: { 'Accept-Encoding': 'gzip' } },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on('data', (c: Buffer) => chunks.push(c));
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode ?? 0,
+                  headers: res.headers,
+                  body: Buffer.concat(chunks),
+                }),
+              );
+            },
+          );
+          req.on('error', reject);
+          req.end();
+        },
+      );
+
+    const bigRes = await getRaw('/big', 'GET');
+    assert.equal(bigRes.status, 200);
+    assert.equal(bigRes.headers['content-encoding'], 'gzip');
+    const decoded = zlib.gunzipSync(bigRes.body).toString('utf-8');
+    assert.equal(decoded, 'Vinhomes My Lam '.repeat(200));
+
+    // HEAD /big must return empty body
+    const headRes = await getRaw('/big', 'HEAD');
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.body.length, 0);
+
+    // Cache-Control: no-transform must skip compression
+    const ntRes = await getRaw('/no-transform', 'GET');
+    assert.equal(ntRes.status, 200);
+    assert.equal(ntRes.headers['content-encoding'], undefined);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
 });
+
+test('Test 16: PublicLeadVault generates server UUIDs, never overwrites duplicate client ids, and rotates JSONL logs', () => {
+  const vault = new PublicLeadVault();
+  const sharedClientId = 'lead-shared-123';
+
+  const first = vault.submit('198.51.100.11', {
+    id: sharedClientId,
+    fullName: 'Nguyễn Văn A',
+    phone: '0912345678',
+    interest: 'Phân khu A',
+  });
+  const second = vault.submit('198.51.100.11', {
+    id: sharedClientId,
+    fullName: 'Trần Thị B',
+    phone: '0987654321',
+    interest: 'Phân khu B',
+  });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.ok(first.lead && second.lead);
+  assert.notEqual(first.lead.id, second.lead.id);
+  assert.notEqual(first.lead.id, sharedClientId);
+  assert.equal(first.lead.clientId, sharedClientId);
+  assert.equal(second.lead.clientId, sharedClientId);
+
+  // Re-submitting with the server-generated id of the first lead must also NOT overwrite it
+  const replay = vault.submit('198.51.100.12', {
+    id: first.lead.id,
+    fullName: 'Ghi Đè Thử',
+    phone: '0900000001',
+    interest: 'Phân khu C',
+  });
+  assert.equal(replay.ok, true);
+  assert.equal(vault.listRecent().length, 3);
+  const originalStillIntact = vault.listRecent().find((l) => l.id === first.lead!.id);
+  assert.equal(originalStillIntact?.fullName, 'Nguyễn Văn A');
+
+  // Verify JSONL rotation keeps at most 3 files (leads-backup.jsonl, .1, .2)
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vml-lead-rot-'));
+  try {
+    const rotatingVault = new PublicLeadVault({
+      logDir: tmpDir,
+      maxFileBytes: 220,
+      maxFiles: 3,
+    });
+    for (let i = 0; i < 6; i += 1) {
+      const r = rotatingVault.submit(`198.51.100.${50 + i}`, {
+        fullName: `Khách Rotation ${i}`,
+        phone: '0912345678',
+        interest: 'Phân khu A · Ven hồ nghỉ dưỡng khoáng nóng',
+      });
+      assert.equal(r.ok, true);
+    }
+    const files = fs.readdirSync(tmpDir).filter((f) => f.startsWith('leads-backup.jsonl'));
+    assert.ok(files.length >= 2 && files.length <= 3, `Expected 2..3 rotated files, got ${files.join(', ')}`);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'leads-backup.jsonl.3')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+

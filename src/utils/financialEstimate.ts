@@ -1,7 +1,7 @@
 export interface FinancialEstimateInput {
   /** Expected property budget in VND billions (tỷ VNĐ), e.g. 8 => 8,000,000,000 VND */
   propertyPriceBillion: number;
-  /** Down payment / own equity ratio in percent (0..90), e.g. 30 */
+  /** Down payment / own equity ratio in percent (10..90), e.g. 30 */
   equityPercent: number;
   /** Loan term in years (1..30), e.g. 20 */
   loanYears: number;

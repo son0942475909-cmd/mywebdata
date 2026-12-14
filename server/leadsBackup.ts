@@ -1,8 +1,12 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 export interface BackupLeadRecord {
+  /** Server-generated UUID (never controlled or overwritten by clients). */
   id: string;
+  /** Optional client-supplied Firestore document ID for cross-referencing only. */
+  clientId?: string;
   fullName: string;
   phone: string;
   source: string;
@@ -44,18 +48,36 @@ const MAX_STORED_LEADS = 500;
 const LEAD_WINDOW_MS = 10 * 60_000;
 const MAX_LEADS_PER_WINDOW = 5;
 const MAX_TRACKED_LEAD_IPS = 2_000;
+const DEFAULT_MAX_LOG_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const DEFAULT_MAX_LOG_FILES = 3; // leads-backup.jsonl, .1, .2
 
 export class PublicLeadVault {
   private readonly leads: BackupLeadRecord[] = [];
   private readonly ipTimestamps = new Map<string, number[]>();
   private readonly logDir: string | null;
   private readonly nowFn: () => number;
-  private seq = 0;
+  private readonly maxFileBytes: number;
+  private readonly maxFiles: number;
 
-  constructor(options: { logDir?: string; nowFn?: () => number } = {}) {
+  constructor(
+    options: {
+      logDir?: string;
+      nowFn?: () => number;
+      maxFileBytes?: number;
+      maxFiles?: number;
+    } = {},
+  ) {
     const cleanDir = (options.logDir ?? '').trim();
     this.logDir = cleanDir ? path.resolve(cleanDir) : null;
     this.nowFn = options.nowFn ?? (() => Date.now());
+    this.maxFileBytes =
+      typeof options.maxFileBytes === 'number' && options.maxFileBytes > 0
+        ? options.maxFileBytes
+        : DEFAULT_MAX_LOG_FILE_BYTES;
+    this.maxFiles =
+      typeof options.maxFiles === 'number' && options.maxFiles >= 1
+        ? Math.floor(options.maxFiles)
+        : DEFAULT_MAX_LOG_FILES;
   }
 
   private sweepIpMap(now: number): void {
@@ -70,6 +92,34 @@ export class PublicLeadVault {
       if (!oldest) break;
       this.ipTimestamps.delete(oldest);
     }
+  }
+
+  private rotateLogIfNeeded(target: string, incomingBytes: number): void {
+    if (!fs.existsSync(target)) return;
+    const stat = fs.statSync(target);
+    if (stat.size + incomingBytes <= this.maxFileBytes) return;
+
+    // Keep at most `maxFiles` total files: base file + (maxFiles - 1) numbered rotations (.1 .. .(maxFiles-1))
+    const maxRotatedIndex = this.maxFiles - 1;
+    if (maxRotatedIndex <= 0) {
+      fs.unlinkSync(target);
+      return;
+    }
+
+    const oldest = `${target}.${maxRotatedIndex}`;
+    if (fs.existsSync(oldest)) {
+      fs.unlinkSync(oldest);
+    }
+
+    for (let i = maxRotatedIndex - 1; i >= 1; i -= 1) {
+      const from = `${target}.${i}`;
+      const to = `${target}.${i + 1}`;
+      if (fs.existsSync(from)) {
+        fs.renameSync(from, to);
+      }
+    }
+
+    fs.renameSync(target, `${target}.1`);
   }
 
   public submit(ip: string, input: LeadSubmissionInput): LeadSubmissionResult {
@@ -123,11 +173,10 @@ export class PublicLeadVault {
     recent.push(now);
     this.ipTimestamps.set(cleanIp, recent);
 
-    const rawId = typeof input.id === 'string' ? input.id.trim() : '';
-    const safeId =
-      rawId && /^[a-zA-Z0-9_-]{3,128}$/.test(rawId)
-        ? rawId
-        : `lead-srv-${now}-${(this.seq += 1)}`;
+    const serverId = `lead-${crypto.randomUUID()}`;
+    const rawClientId = typeof input.id === 'string' ? input.id.trim() : '';
+    const clientId =
+      rawClientId && /^[a-zA-Z0-9_-]{3,128}$/.test(rawClientId) ? rawClientId : undefined;
 
     const rawSource = typeof input.source === 'string' ? input.source.trim() : '';
     const source = ALLOWED_SOURCES.has(rawSource) ? rawSource : 'Web dự án';
@@ -136,7 +185,8 @@ export class PublicLeadVault {
     const assignee = rawAssignee ? rawAssignee.slice(0, 80) : 'Chưa giao';
 
     const record: BackupLeadRecord = {
-      id: safeId,
+      id: serverId,
+      ...(clientId ? { clientId } : {}),
       fullName,
       phone,
       source,
@@ -145,14 +195,10 @@ export class PublicLeadVault {
       createdAt: new Date(now).toISOString(),
     };
 
-    const existingIdx = this.leads.findIndex((item) => item.id === safeId);
-    if (existingIdx >= 0) {
-      this.leads[existingIdx] = record;
-    } else {
-      this.leads.unshift(record);
-      if (this.leads.length > MAX_STORED_LEADS) {
-        this.leads.length = MAX_STORED_LEADS;
-      }
+    // Append-only: never overwrite an existing record
+    this.leads.unshift(record);
+    if (this.leads.length > MAX_STORED_LEADS) {
+      this.leads.length = MAX_STORED_LEADS;
     }
 
     if (this.logDir) {
@@ -160,7 +206,9 @@ export class PublicLeadVault {
         fs.mkdirSync(this.logDir, { recursive: true });
         const target = path.resolve(this.logDir, 'leads-backup.jsonl');
         if (target.startsWith(this.logDir + path.sep)) {
-          fs.appendFileSync(target, `${JSON.stringify(record)}\n`, 'utf-8');
+          const line = `${JSON.stringify(record)}\n`;
+          this.rotateLogIfNeeded(target, Buffer.byteLength(line, 'utf-8'));
+          fs.appendFileSync(target, line, 'utf-8');
         }
       } catch {
         // never fail lead capture on optional disk log error

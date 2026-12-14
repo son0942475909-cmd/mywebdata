@@ -17,11 +17,13 @@ import {
   createSecurityControllerFromEnv,
   normalizeClientIp,
 } from './server/firewall.ts';
+import compression from 'compression';
 import { PublicLeadVault, type LeadSubmissionInput } from './server/leadsBackup.ts';
-import { createCompressionMiddleware } from './server/compression.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR =
+  path.basename(__dirname) === 'dist-server' ? path.resolve(__dirname, '..') : __dirname;
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -64,8 +66,8 @@ async function startServer() {
   // Layer 5: Security headers & CSP
   app.use(security.headersMiddleware());
 
-  // HTTP response compression (Brotli / Gzip via node:zlib)
-  app.use(createCompressionMiddleware());
+  // HTTP response compression (standard Express compression middleware)
+  app.use(compression({ threshold: 1024 }));
 
   // Body parsing (accepts both JSON API payloads and browser CSP reports)
   app.use(
@@ -237,7 +239,15 @@ async function startServer() {
       }
     }
 
-    const internalPath = path.resolve(__dirname, 'server', 'data', 'internal-projects.json');
+    const configuredPath = (process.env.INTERNAL_PROJECTS_PATH || '').trim();
+    if (!configuredPath) {
+      return res.status(503).json({
+        error:
+          'Chưa cấu hình biến môi trường INTERNAL_PROJECTS_PATH trỏ tới tệp dữ liệu dự án nội bộ ngoài repository.',
+      });
+    }
+
+    const internalPath = path.resolve(configuredPath);
     try {
       const raw = fs.readFileSync(internalPath, 'utf-8');
       const payload = JSON.parse(raw) as Record<string, unknown>;
@@ -245,7 +255,7 @@ async function startServer() {
       return res.json(payload);
     } catch {
       return res.status(503).json({
-        error: 'Máy chủ chưa có tệp dữ liệu dự án nội bộ.',
+        error: 'Không thể đọc tệp dữ liệu dự án nội bộ tại INTERNAL_PROJECTS_PATH.',
       });
     }
   });
@@ -345,23 +355,22 @@ async function startServer() {
     }
   });
 
-  // Dynamic sitemap.xml so <loc> always matches the deployed host/protocol
-  app.get('/sitemap.xml', (req: Request, res: Response) => {
-    const rawHost = (req.get('host') || 'vinhomesmylam.vn').trim();
-    const safeHost = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(rawHost) ? rawHost : 'vinhomesmylam.vn';
-    const proto = req.protocol === 'https' ? 'https' : 'http';
-    const origin = `${proto}://${safeHost}`;
+  // Sitemap served from a single canonical origin (SITE_ORIGIN env var, never from untrusted Host headers)
+  const SITE_ORIGIN = (process.env.SITE_ORIGIN || 'https://vinhomesmylam.vn')
+    .trim()
+    .replace(/\/+$/, '');
+  app.get('/sitemap.xml', (_req: Request, res: Response) => {
     const lastmod = '2026-12-14';
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>${origin}/</loc>
+    <loc>${SITE_ORIGIN}/</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>${origin}/du-an</loc>
+    <loc>${SITE_ORIGIN}/du-an</loc>
     <lastmod>${lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -381,7 +390,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(ROOT_DIR, 'dist');
     // Hashed Vite chunks (JS/CSS): safe to cache immutably for 1 year
     app.use(
       '/assets',

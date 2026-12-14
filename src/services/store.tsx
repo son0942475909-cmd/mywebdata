@@ -694,6 +694,7 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         const body = (await res.json()) as {
           leads?: {
             id: string;
+            clientId?: string;
             fullName: string;
             phone: string;
             source: Lead['source'];
@@ -706,9 +707,9 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         setLeads((prev) => {
           const existingIds = new Set(prev.map((l) => l.id));
           const missing: Lead[] = backupLeads
-            .filter((b) => !existingIds.has(b.id))
+            .filter((b) => !existingIds.has(b.id) && !(b.clientId && existingIds.has(b.clientId)))
             .map((b) => ({
-              id: b.id,
+              id: b.clientId || b.id,
               fullName: b.fullName,
               phone: b.phone,
               source: b.source || 'Web dự án',
@@ -1234,7 +1235,11 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
 
   const submitPublicLead = useCallback(
     async (payload: { fullName: string; phone: string; interest: string }) => {
-      const leadId = sanitizeDocId(`lead-${Date.now()}`);
+      const uuid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const leadId = sanitizeDocId(`lead-${uuid}`);
       const nowTime = new Date().toLocaleTimeString('vi-VN', {
         hour: '2-digit',
         minute: '2-digit',
