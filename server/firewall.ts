@@ -271,29 +271,34 @@ export function buildSecurityHeaders(options: {
 const MAX_TRACKED_IPS = 10_000;
 const FIREWALL_SWEEP_INTERVAL_MS = 60_000;
 
-const STATIC_ASSET_EXT_REGEX =
-  /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|eot)$/i;
-
-export function isStaticAssetRequest(method: string, reqPath: string): boolean {
+export function isStaticAssetRequest(
+  method: string,
+  reqPath: string,
+  isProduction = true,
+): boolean {
   const upper = (method || 'GET').toUpperCase();
   if (upper !== 'GET' && upper !== 'HEAD') return false;
   const cleanPath = (reqPath || '').split('?')[0] || '/';
   if (cleanPath.startsWith('/api/')) return false;
   if (
     cleanPath.startsWith('/assets/') ||
-    cleanPath.startsWith('/src/') ||
-    cleanPath.startsWith('/@vite/') ||
-    cleanPath.startsWith('/@fs/') ||
-    cleanPath.startsWith('/@id/') ||
-    cleanPath.startsWith('/node_modules/') ||
-    cleanPath === '/favicon.ico' ||
-    cleanPath === '/favicon.svg' ||
+    cleanPath.startsWith('/src/assets/') ||
+    cleanPath.startsWith('/favicon.') ||
     cleanPath === '/robots.txt' ||
     cleanPath === '/sitemap.xml'
   ) {
     return true;
   }
-  return STATIC_ASSET_EXT_REGEX.test(cleanPath);
+  if (
+    !isProduction &&
+    (cleanPath.startsWith('/@vite/') ||
+      cleanPath.startsWith('/@fs/') ||
+      cleanPath.startsWith('/@id/') ||
+      cleanPath.startsWith('/node_modules/'))
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export class SecurityController {
@@ -489,8 +494,7 @@ export class SecurityController {
 
     const recent = (map.get(clean) ?? []).filter((ts) => now - ts < windowMs);
     if (recent.length >= limit) {
-      if (recent.length > 0) map.set(clean, recent);
-      else map.delete(clean);
+      map.set(clean, recent);
       return { allowed: false, limit };
     }
     recent.push(now);
@@ -648,7 +652,7 @@ export class SecurityController {
       }
 
       // 3. Enforce general and API rate limits (exempting safe GET/HEAD static asset chunks so shared office Wi-Fi never auto-bans)
-      if (!isStaticAssetRequest(req.method, req.path)) {
+      if (!isStaticAssetRequest(req.method, req.path, this.isProduction)) {
         const generalCheck = this.checkRateLimit(ip, false);
         if (!generalCheck.allowed) {
           this.recordViolation(ip, `Vượt giới hạn ${generalCheck.limit} lượt/phút`, false);

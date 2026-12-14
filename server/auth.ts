@@ -404,8 +404,7 @@ export class AiQuotaLimiter {
     const recentDay = (this.dayHits.get(accountKey) ?? []).filter((ts) => now - ts < dayWindow);
 
     if (recentMin.length >= this.perMinute) {
-      if (recentMin.length > 0) this.minuteHits.set(accountKey, recentMin);
-      else this.minuteHits.delete(accountKey);
+      this.minuteHits.set(accountKey, recentMin);
       return {
         allowed: false,
         remainingMinute: 0,
@@ -415,8 +414,7 @@ export class AiQuotaLimiter {
     }
 
     if (recentDay.length >= this.perDay) {
-      if (recentDay.length > 0) this.dayHits.set(accountKey, recentDay);
-      else this.dayHits.delete(accountKey);
+      this.dayHits.set(accountKey, recentDay);
       return {
         allowed: false,
         remainingMinute: Math.max(0, this.perMinute - recentMin.length),

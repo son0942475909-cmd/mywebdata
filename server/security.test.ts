@@ -549,7 +549,11 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
   assert.equal(isStaticAssetRequest('GET', '/api/internal/projects'), false);
   assert.equal(isStaticAssetRequest('POST', '/assets/index-abc123.js'), false);
 
-  const ctrl = new SecurityController({ rateLimitPerMinute: 10, apiRateLimitPerMinute: 5 });
+  const ctrl = new SecurityController({
+    isProduction: true,
+    rateLimitPerMinute: 10,
+    apiRateLimitPerMinute: 5,
+  });
   const mw = ctrl.firewallMiddleware();
   // 25 concurrent static asset loads from shared office Wi-Fi IP must all pass without 429
   for (let i = 0; i < 25; i += 1) {
@@ -561,6 +565,25 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
     mw(assetReq.req, assetReq.res, assetReq.next);
     assert.equal(assetReq.getResult().nextCalled, true);
   }
+
+  // Arbitrary extension paths (GET /abc.png, GET /x/y.js) and dev paths in prod must NOT bypass rate limits
+  assert.equal(isStaticAssetRequest('GET', '/abc.png', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/x/y.js', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/@vite/client', true), false);
+  assert.equal(isStaticAssetRequest('GET', '/@vite/client', false), true);
+
+  for (let i = 0; i < 10; i += 1) {
+    const reqPath = i % 2 === 0 ? '/abc.png' : '/x/y.js';
+    const r = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: reqPath });
+    mw(r.req, r.res, r.next);
+    assert.equal(r.getResult().nextCalled, true);
+  }
+  const blockedPng = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: '/abc.png' });
+  mw(blockedPng.req, blockedPng.res, blockedPng.next);
+  assert.equal(blockedPng.getResult().statusCode, 429);
+  const blockedJs = createMockReqRes({ ip: '198.51.100.78', method: 'GET', path: '/x/y.js' });
+  mw(blockedJs.req, blockedJs.res, blockedJs.next);
+  assert.equal(blockedJs.getResult().statusCode, 429);
 
   // PublicLeadVault validation, honeypot trap, and rate limit
   let now = 1_700_000_000_000;
