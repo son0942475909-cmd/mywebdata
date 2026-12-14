@@ -282,13 +282,15 @@ test('clientSecurity enforces production demo gate, idle logout bounds, and lead
   assert.equal(getIdleLogoutMinutes({ VITE_IDLE_LOGOUT_MINUTES: '2' }), 5);
   assert.equal(getIdleLogoutMinutes({ VITE_IDLE_LOGOUT_MINUTES: '45' }), 45);
 
-  // DevTools & Screenshot guards only enabled in prod unless explicitly disabled (=0)
+  // DevTools & Screenshot guards only enabled on internal views in prod unless explicitly disabled (=0)
   assert.equal(shouldBlockDevtools({ PROD: false }), false);
   assert.equal(shouldBlockDevtools({ PROD: true }), true);
+  assert.equal(shouldBlockDevtools({ PROD: true }, false), false);
   assert.equal(shouldBlockDevtools({ PROD: true, VITE_BLOCK_DEVTOOLS: '0' }), false);
 
   assert.equal(shouldBlockScreenshot({ PROD: false }), false);
   assert.equal(shouldBlockScreenshot({ PROD: true }), true);
+  assert.equal(shouldBlockScreenshot({ PROD: true }, false), false);
   assert.equal(shouldBlockScreenshot({ PROD: true, VITE_BLOCK_SCREENSHOT: '0' }), false);
 
   // Lead anti-spam: honeypot silent drop, <3s rejection, 3/10min limit, valid pass
@@ -438,3 +440,131 @@ test('Vinhomes Mỹ Lâm 14/12/2026 facts contain verified metrics, 7 amenities,
 
 
 
+test('routing resolves clean paths, legacy hashes, and round-trips buildPathForRoute', async () => {
+  const { resolveRouteFromLocation, buildPathForRoute } = await import('../services/routing');
+
+  assert.deepEqual(resolveRouteFromLocation('/', ''), { view: 'public', tab: 'dashboard', partnerTab: 'overview' });
+  assert.equal(resolveRouteFromLocation('/', '#tong-quan').view, 'public');
+  assert.equal(resolveRouteFromLocation('/du-an/', '').view, 'projects');
+  assert.equal(resolveRouteFromLocation('/DANG-NHAP', '').view, 'login');
+  assert.equal(resolveRouteFromLocation('/khach-hang', '').view, 'customer');
+  assert.equal(resolveRouteFromLocation('/doi-tac/du-an', '').partnerTab, 'projects');
+  assert.equal(resolveRouteFromLocation('/quan-tri/khach-hang', '').tab, 'customers');
+  assert.equal(resolveRouteFromLocation('/quan-tri/khong-ton-tai', '').tab, 'dashboard');
+  assert.equal(resolveRouteFromLocation('/khong-ton-tai', '').view, 'public');
+
+  // Legacy hash URLs keep working (bookmarks shared before clean paths)
+  assert.equal(resolveRouteFromLocation('/', '#du-an').view, 'projects');
+  assert.equal(resolveRouteFromLocation('/', '#doi-tac-du-an').partnerTab, 'projects');
+  assert.equal(resolveRouteFromLocation('/', '#quan-tri-bao-mat').tab, 'security');
+
+  const adminTabs = ['dashboard', 'inventory', 'customers', 'web', 'security', 'ai-assistant', 'listings', 'project', 'tasks'] as const;
+  for (const tab of adminTabs) {
+    const path = buildPathForRoute('admin', tab);
+    assert.equal(resolveRouteFromLocation(path, '').tab, tab, `admin tab ${tab} must round-trip via ${path}`);
+  }
+  for (const view of ['public', 'projects', 'login', 'customer', 'partner'] as const) {
+    assert.equal(resolveRouteFromLocation(buildPathForRoute(view), '').view, view);
+  }
+  assert.equal(buildPathForRoute('partner', 'dashboard', 'projects'), '/doi-tac/du-an');
+});
+
+test('workspace theme resolver handles explicit, auto (18:00–06:00) and system modes', async () => {
+  const { resolveWorkspaceDarkMode } = await import('../hooks/useResolvedDarkMode');
+  assert.equal(resolveWorkspaceDarkMode('dark', 12, false), true);
+  assert.equal(resolveWorkspaceDarkMode('light', 23, true), false);
+  assert.equal(resolveWorkspaceDarkMode('system', 12, true), true);
+  assert.equal(resolveWorkspaceDarkMode('system', 23, false), false);
+  assert.equal(resolveWorkspaceDarkMode('auto', 17, false), false);
+  assert.equal(resolveWorkspaceDarkMode('auto', 18, false), true);
+  assert.equal(resolveWorkspaceDarkMode('auto', 5, false), true);
+  assert.equal(resolveWorkspaceDarkMode('auto', 6, true), false);
+});
+
+test('route SEO metadata indexes public views and noindexes internal portals', async () => {
+  const { getRouteMetadata } = await import('../services/routing');
+  assert.equal(getRouteMetadata('public').robots, 'index, follow');
+  assert.equal(getRouteMetadata('public').canonicalPath, '/');
+  assert.equal(getRouteMetadata('projects').robots, 'index, follow');
+  assert.equal(getRouteMetadata('projects').canonicalPath, '/du-an');
+  assert.equal(getRouteMetadata('admin', 'customers').robots, 'noindex, nofollow');
+  assert.equal(getRouteMetadata('admin', 'customers').canonicalPath, '/quan-tri/khach-hang');
+  assert.equal(getRouteMetadata('partner', 'dashboard', 'projects').robots, 'noindex, nofollow');
+  assert.equal(getRouteMetadata('login').robots, 'noindex, nofollow');
+});
+
+test('UTM & referrer attribution maps to allowed Firestore LeadSource enum and stays within 160 chars', async () => {
+  const {
+    parseAttributionFromContext,
+    resolveLeadSourceFromAttribution,
+    buildInterestWithAttribution,
+  } = await import('./attribution');
+
+  const fb = parseAttributionFromContext({
+    search: '?utm_source=facebook&utm_medium=cpc&utm_campaign=my_lam_t12&fbclid=abc',
+    referrer: '',
+    currentHost: 'vinhomesmylam.vn',
+  });
+  assert.ok(fb);
+  assert.equal(resolveLeadSourceFromAttribution(fb), 'Facebook');
+  const tagged = buildInterestWithAttribution('Phân khu A', fb);
+  assert.ok(tagged.includes('facebook/cpc'));
+  assert.ok(tagged.includes('my_lam_t12'));
+  assert.ok(tagged.length <= 160);
+
+  const zalo = parseAttributionFromContext({
+    search: '?zarsrc=30',
+    referrer: 'https://zalo.me/0355279669',
+    currentHost: 'vinhomesmylam.vn',
+  });
+  assert.equal(resolveLeadSourceFromAttribution(zalo), 'Zalo');
+
+  const partner = parseAttributionFromContext({
+    search: '?ref=DT-09',
+    referrer: '',
+    currentHost: 'vinhomesmylam.vn',
+  });
+  assert.equal(resolveLeadSourceFromAttribution(partner), 'Đối tác');
+
+  const internalRef = parseAttributionFromContext({
+    search: '',
+    referrer: 'https://vinhomesmylam.vn/du-an',
+    currentHost: 'vinhomesmylam.vn',
+  });
+  assert.equal(internalRef, null);
+  assert.equal(resolveLeadSourceFromAttribution(null), 'Web dự án');
+
+  // Strict 160-char cap even with long interest text
+  const longInterest = 'A'.repeat(155);
+  assert.ok(buildInterestWithAttribution(longInterest, fb, 160).length <= 160);
+});
+
+test('financial estimator computes monthly annuity, declining balance, and formats VND', async () => {
+  const { calculateFinancialEstimate, formatVndMillion } = await import('./financialEstimate');
+
+  const res = calculateFinancialEstimate({
+    propertyPriceBillion: 10,
+    equityPercent: 30,
+    loanYears: 20,
+    annualRatePercent: 8.4,
+  });
+  assert.equal(res.equityMillion, 3000);
+  assert.equal(res.loanMillion, 7000);
+  // 7,000M @ 8.4%/yr (0.7%/mo) for 240 months => ~60.3M/mo annuity
+  assert.ok(res.monthlyAnnuityMillion > 59 && res.monthlyAnnuityMillion < 62);
+  // Declining first month: 7000/240 + 7000*0.007 = 29.17 + 49 = ~78.2M
+  assert.ok(res.firstMonthDecliningMillion > 77 && res.firstMonthDecliningMillion < 79.5);
+
+  const zeroRate = calculateFinancialEstimate({
+    propertyPriceBillion: 6,
+    equityPercent: 50,
+    loanYears: 10,
+    annualRatePercent: 0,
+  });
+  assert.equal(zeroRate.loanMillion, 3000);
+  assert.equal(zeroRate.monthlyAnnuityMillion, 25);
+  assert.equal(zeroRate.totalInterestMillion, 0);
+
+  assert.equal(formatVndMillion(2400), '2,4 tỷ');
+  assert.equal(formatVndMillion(48.5), '48,5 triệu');
+});
