@@ -22,6 +22,8 @@ import { createCompressionMiddleware } from './server/compression.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR =
+  path.basename(__dirname) === 'dist-server' ? path.resolve(__dirname, '..') : __dirname;
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -389,7 +391,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(ROOT_DIR, 'dist');
     // Hashed Vite chunks (JS/CSS): safe to cache immutably for 1 year
     app.use(
       '/assets',
