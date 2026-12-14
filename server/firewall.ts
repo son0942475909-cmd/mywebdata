@@ -268,6 +268,34 @@ export function buildSecurityHeaders(options: {
   return headers;
 }
 
+const MAX_TRACKED_IPS = 10_000;
+const FIREWALL_SWEEP_INTERVAL_MS = 60_000;
+
+const STATIC_ASSET_EXT_REGEX =
+  /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|eot)$/i;
+
+export function isStaticAssetRequest(method: string, reqPath: string): boolean {
+  const upper = (method || 'GET').toUpperCase();
+  if (upper !== 'GET' && upper !== 'HEAD') return false;
+  const cleanPath = (reqPath || '').split('?')[0] || '/';
+  if (cleanPath.startsWith('/api/')) return false;
+  if (
+    cleanPath.startsWith('/assets/') ||
+    cleanPath.startsWith('/src/') ||
+    cleanPath.startsWith('/@vite/') ||
+    cleanPath.startsWith('/@fs/') ||
+    cleanPath.startsWith('/@id/') ||
+    cleanPath.startsWith('/node_modules/') ||
+    cleanPath === '/favicon.ico' ||
+    cleanPath === '/favicon.svg' ||
+    cleanPath === '/robots.txt' ||
+    cleanPath === '/sitemap.xml'
+  ) {
+    return true;
+  }
+  return STATIC_ASSET_EXT_REGEX.test(cleanPath);
+}
+
 export class SecurityController {
   public readonly isProduction: boolean;
   public readonly trustProxyConfigured: boolean;
@@ -289,6 +317,7 @@ export class SecurityController {
   private readonly blockedIps = new Map<string, BlockedIpRecord>();
   private readonly logs: SecurityLogEntry[] = [];
   private seq = 0;
+  private lastSweepAt = 0;
 
   constructor(options: FirewallOptions = {}) {
     this.isProduction = Boolean(options.isProduction);
@@ -319,6 +348,47 @@ export class SecurityController {
 
   private now(): number {
     return this.nowFn();
+  }
+
+  private sweepStaleState(now: number): void {
+    const needsForceSweep =
+      this.generalHits.size > MAX_TRACKED_IPS ||
+      this.apiHits.size > MAX_TRACKED_IPS ||
+      this.violations.size > MAX_TRACKED_IPS ||
+      this.blockedIps.size > MAX_TRACKED_IPS;
+
+    if (!needsForceSweep && now - this.lastSweepAt < FIREWALL_SWEEP_INTERVAL_MS) {
+      return;
+    }
+    this.lastSweepAt = now;
+
+    const pruneTimestampMap = (map: Map<string, number[]>, windowMs: number) => {
+      for (const [key, list] of map.entries()) {
+        const active = list.filter((ts) => now - ts < windowMs);
+        if (active.length === 0) map.delete(key);
+        else map.set(key, active);
+      }
+      while (map.size > MAX_TRACKED_IPS) {
+        const oldest = map.keys().next().value;
+        if (!oldest) break;
+        map.delete(oldest);
+      }
+    };
+
+    pruneTimestampMap(this.generalHits, 60_000);
+    pruneTimestampMap(this.apiHits, 60_000);
+    pruneTimestampMap(this.violations, VIOLATION_WINDOW_MS);
+
+    for (const [ip, rec] of this.blockedIps.entries()) {
+      if (rec.expiresAtMs <= now) {
+        this.blockedIps.delete(ip);
+      }
+    }
+    while (this.blockedIps.size > MAX_TRACKED_IPS) {
+      const oldest = this.blockedIps.keys().next().value;
+      if (!oldest) break;
+      this.blockedIps.delete(oldest);
+    }
   }
 
   public isAllowlisted(ip: string): boolean {
@@ -363,6 +433,7 @@ export class SecurityController {
     if (this.allowIps.has(clean)) return null;
 
     const now = this.now();
+    this.sweepStaleState(now);
     const record: BlockedIpRecord = {
       ip: clean,
       reason,
@@ -391,6 +462,7 @@ export class SecurityController {
     if (this.allowIps.has(clean)) return false;
 
     const now = this.now();
+    this.sweepStaleState(now);
     const list = (this.violations.get(clean) ?? []).filter((ts) => now - ts <= VIOLATION_WINDOW_MS);
     list.push(now);
     this.violations.set(clean, list);
@@ -410,13 +482,15 @@ export class SecurityController {
     }
 
     const now = this.now();
+    this.sweepStaleState(now);
     const windowMs = 60_000;
     const map = isApi ? this.apiHits : this.generalHits;
     const limit = isApi ? this.apiRateLimitPerMinute : this.rateLimitPerMinute;
 
     const recent = (map.get(clean) ?? []).filter((ts) => now - ts < windowMs);
     if (recent.length >= limit) {
-      map.set(clean, recent);
+      if (recent.length > 0) map.set(clean, recent);
+      else map.delete(clean);
       return { allowed: false, limit };
     }
     recent.push(now);
@@ -573,26 +647,28 @@ export class SecurityController {
         });
       }
 
-      // 3. Enforce general and API rate limits
-      const generalCheck = this.checkRateLimit(ip, false);
-      if (!generalCheck.allowed) {
-        this.recordViolation(ip, `Vượt giới hạn ${generalCheck.limit} lượt/phút`, false);
-        this.appendLog({
-          ip,
-          category: 'rate_limit',
-          severity: 'warning',
-          method: req.method,
-          path: req.path.slice(0, 140),
-          rule: `Vượt giới hạn truy cập (${generalCheck.limit} lượt/phút)`,
-          action: 'rate_limited',
-        });
-        void this.alertManager.recordSignal(
-          'rate_limit_spike',
-          `IP ${ip} vượt ${generalCheck.limit} lượt/phút`,
-        );
-        return res.status(429).json({
-          error: 'Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau 1 phút.',
-        });
+      // 3. Enforce general and API rate limits (exempting safe GET/HEAD static asset chunks so shared office Wi-Fi never auto-bans)
+      if (!isStaticAssetRequest(req.method, req.path)) {
+        const generalCheck = this.checkRateLimit(ip, false);
+        if (!generalCheck.allowed) {
+          this.recordViolation(ip, `Vượt giới hạn ${generalCheck.limit} lượt/phút`, false);
+          this.appendLog({
+            ip,
+            category: 'rate_limit',
+            severity: 'warning',
+            method: req.method,
+            path: req.path.slice(0, 140),
+            rule: `Vượt giới hạn truy cập (${generalCheck.limit} lượt/phút)`,
+            action: 'rate_limited',
+          });
+          void this.alertManager.recordSignal(
+            'rate_limit_spike',
+            `IP ${ip} vượt ${generalCheck.limit} lượt/phút`,
+          );
+          return res.status(429).json({
+            error: 'Quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau 1 phút.',
+          });
+        }
       }
 
       if (isApi) {

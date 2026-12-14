@@ -46,10 +46,16 @@ export function CustomerPortal() {
   const [visitErrors, setVisitErrors] = useState<Record<string, string>>({});
   const [visitSuccess, setVisitSuccess] = useState<string | null>(null);
 
-  const ownerId = currentProfile?.uid || 'customer-demo-1';
+  const isDemoSession = Boolean(currentProfile?.isDemo);
+  const ownerId = currentProfile?.uid || (isDemoSession ? 'customer-demo-1' : '');
   const myFavorites = useMemo(
-    () => customerFavorites.filter((f) => f.userId === ownerId || f.userId === 'customer-demo-1'),
-    [customerFavorites, ownerId],
+    () =>
+      customerFavorites.filter(
+        (f) =>
+          (ownerId.length > 0 && f.userId === ownerId) ||
+          (isDemoSession && f.userId === 'customer-demo-1'),
+      ),
+    [customerFavorites, ownerId, isDemoSession],
   );
   const savedCodes = useMemo(() => new Set(myFavorites.map((f) => f.unitCode)), [myFavorites]);
 
@@ -59,14 +65,27 @@ export function CustomerPortal() {
   }, [units, subFilter, onlySaved, savedCodes]);
 
   const myAppointments = useMemo(() => {
-    const name = (currentProfile?.displayName || '').toLowerCase();
-    const matched = appointments.filter(
-      (a) => a.customerName.toLowerCase() === name || a.customerName === 'Khách mẫu 1',
+    const name = (currentProfile?.displayName || '').trim().toLowerCase();
+    const uid = currentProfile?.uid || '';
+    if (isDemoSession) {
+      const demoMatched = appointments.filter(
+        (a) => (name.length > 0 && a.customerName.toLowerCase() === name) || a.customerName === 'Khách mẫu 1',
+      );
+      return demoMatched.length > 0 ? demoMatched : appointments.slice(0, 2);
+    }
+    return appointments.filter(
+      (a) =>
+        (uid.length > 0 && a.customerUid === uid) ||
+        (name.length > 0 && a.customerName.trim().toLowerCase() === name),
     );
-    return matched.length > 0 ? matched : appointments.slice(0, 2);
-  }, [appointments, currentProfile?.displayName]);
+  }, [appointments, currentProfile?.displayName, currentProfile?.uid, isDemoSession]);
 
-  const activeDeal = deals[0];
+  const activeDeal = useMemo(() => {
+    if (isDemoSession) return deals[0] ?? null;
+    const name = (currentProfile?.displayName || '').trim().toLowerCase();
+    if (!name) return null;
+    return deals.find((d) => d.customerName.trim().toLowerCase() === name) ?? null;
+  }, [deals, currentProfile?.displayName, isDemoSession]);
 
   const handleBookFromUnit = (unitCode: string, subdivision: SubdivisionId) => {
     setVisitSubdivision(subdivision);

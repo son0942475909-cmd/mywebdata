@@ -13,12 +13,10 @@ Tài liệu tóm tắt 13 lớp bảo vệ từ ngoài vào trong áp dụng cho
 9. **Chống spam form đăng ký tư vấn**: Ô bẫy bot ẩn (honeypot), tối thiểu 3 giây điền form và tối đa 3 lần gửi / 10 phút mỗi thiết bị.
 10. **Quy tắc bảo mật cơ sở dữ liệu (`firestore.rules`)**: Mặc định chặn toàn bộ, tách biệt chặt quyền đọc/ghi giữa Quản trị viên, Đối tác đã kích hoạt và Khách hàng.
 11. **Chống chụp màn hình, in/lưu & Watermark nội bộ (`src/security/screenGuard.ts`)**:
-    - Che màn hình tạm thời khi phát hiện `PrintScreen`, `Win+Shift+S`, `Cmd+Shift+3/4/5`; chặn `Ctrl+P`, `Ctrl+S`, kéo ảnh và ẩn nội dung khi in (`@media print`).
-    - Riêng khu vực Quản trị & Đối tác: gắn watermark chéo mờ ghi email người xem & thời gian, tự che màn hình khi chuyển cửa sổ (`blur`/`visibilitychange`). Không gắn watermark trên trang khách công khai.
-    - Tắt ở bản chạy thật bằng `VITE_BLOCK_SCREENSHOT=0`.
-12. **Chống mở F12 / DevTools (`src/security/devtoolsGuard.ts`)**:
-    - Chặn chuột phải, `F12`, `Ctrl+Shift+I/J/C`, `Ctrl+U` ở bản chạy thật.
-    - Kiểm tra độ lệch kích thước cửa sổ kết hợp `debugger` timing (giữ `debugger` khi build) và che màn hình cho tới khi đóng DevTools.
+    - Chỉ kích hoạt tại khu vực nội bộ (Quản trị & Đối tác): che màn hình tạm thời khi phát hiện `PrintScreen`, `Win+Shift+S`, `Cmd+Shift+3/4/5`; chặn `Ctrl+P`, `Ctrl+S`, kéo ảnh, ẩn khi in (`@media print`) và tự che khi chuyển cửa sổ (`blur`/`visibilitychange`) kèm watermark chéo email người xem.
+    - Trang công khai và Cổng Khách hàng không bị chặn in/lưu để đảm bảo trải nghiệm tra cứu mượt mà. Tắt bằng `VITE_BLOCK_SCREENSHOT=0`.
+12. **Chống mở F12 / DevTools khu nội bộ (`src/security/devtoolsGuard.ts`)**:
+    - Chỉ áp dụng tại khu Quản trị & Đối tác ở bản chạy thật (không can thiệp trang công khai, bỏ qua thiết bị cảm ứng/di động và chuẩn hóa tỷ lệ DPI để không khóa nhầm bàn phím ảo hay màn hình zoom 125%+).
     - Tắt ở bản chạy thật bằng `VITE_BLOCK_DEVTOOLS=0`.
 13. **Dữ liệu nội bộ tách riêng trên máy chủ (`/api/internal/projects`)**:
     - 15 dự án chỉ thành viên, 13 quỹ căn nổi bật và tin dự án lưu trong `server/data/internal-projects.json`, không đóng gói vào bundle trình duyệt.

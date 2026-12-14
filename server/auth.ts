@@ -44,15 +44,31 @@ const GOOGLE_CERTS_URL =
 
 let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
-function readDefaultProjectId(): string {
+interface FirebaseAppletConfigFile {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function readFirebaseAppletConfig(): Required<FirebaseAppletConfigFile> {
   try {
     const configPath = path.resolve(__dirname, '..', 'firebase-applet-config.json');
     const raw = fs.readFileSync(configPath, 'utf-8');
-    const parsed = JSON.parse(raw) as { projectId?: string };
-    return parsed.projectId || '';
+    const parsed = JSON.parse(raw) as FirebaseAppletConfigFile;
+    return {
+      projectId: (parsed.projectId || '').trim(),
+      firestoreDatabaseId: (parsed.firestoreDatabaseId || '').trim() || '(default)',
+    };
   } catch {
-    return '';
+    return { projectId: '', firestoreDatabaseId: '(default)' };
   }
+}
+
+export function readDefaultProjectId(): string {
+  return readFirebaseAppletConfig().projectId;
+}
+
+export function readDefaultFirestoreDatabaseId(): string {
+  return readFirebaseAppletConfig().firestoreDatabaseId;
 }
 
 export function parseAdminEmails(raw?: string): Set<string> {
@@ -220,18 +236,29 @@ export type PartnerRoleChecker = (
   uid: string,
   token: string,
   projectId: string,
+  databaseId?: string,
 ) => Promise<boolean>;
+
+export function buildFirestoreUserDocUrl(
+  projectId: string,
+  uid: string,
+  databaseId = readDefaultFirestoreDatabaseId(),
+): string {
+  const cleanDb = (databaseId || '').trim() || '(default)';
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId,
+  )}/databases/${encodeURIComponent(cleanDb)}/documents/users/${encodeURIComponent(uid)}`;
+}
 
 async function defaultFirestorePartnerChecker(
   uid: string,
   token: string,
   projectId: string,
+  databaseId = readDefaultFirestoreDatabaseId(),
 ): Promise<boolean> {
   if (!uid || !token || !projectId) return false;
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      projectId,
-    )}/databases/(default)/documents/users/${encodeURIComponent(uid)}`;
+    const url = buildFirestoreUserDocUrl(projectId, uid, databaseId);
     const res = await fetch(url, {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -256,6 +283,7 @@ export async function verifyInternalPortalAccess(
   token: string,
   options: {
     projectId?: string;
+    databaseId?: string;
     adminEmails?: Set<string>;
     certProvider?: CertProvider;
     nowSec?: number;
@@ -263,6 +291,7 @@ export async function verifyInternalPortalAccess(
   } = {},
 ): Promise<PortalAccessResult> {
   const projectId = options.projectId || readDefaultProjectId();
+  const databaseId = options.databaseId || readDefaultFirestoreDatabaseId();
   const verified = await verifyFirebaseIdToken(token, {
     projectId,
     adminEmails: options.adminEmails,
@@ -289,7 +318,7 @@ export async function verifyInternalPortalAccess(
   }
 
   const checker = options.roleChecker ?? defaultFirestorePartnerChecker;
-  const isActivePartner = await checker(verified.user.uid, token, projectId);
+  const isActivePartner = await checker(verified.user.uid, token, projectId, databaseId);
   if (!isActivePartner) {
     return {
       ok: false,
@@ -306,17 +335,56 @@ export async function verifyInternalPortalAccess(
   };
 }
 
+const MAX_QUOTA_ACCOUNTS = 5_000;
+const QUOTA_SWEEP_INTERVAL_MS = 5 * 60_000;
+
 export class AiQuotaLimiter {
   private readonly perMinute: number;
   private readonly perDay: number;
   private readonly minuteHits = new Map<string, number[]>();
   private readonly dayHits = new Map<string, number[]>();
   private readonly nowFn: () => number;
+  private lastSweepAt = 0;
 
   constructor(options: { perMinute?: number; perDay?: number; nowFn?: () => number } = {}) {
     this.perMinute = Math.max(1, options.perMinute ?? 10);
     this.perDay = Math.max(1, options.perDay ?? 200);
     this.nowFn = options.nowFn ?? (() => Date.now());
+  }
+
+  private sweepStale(now: number): void {
+    const minWindow = 60_000;
+    const dayWindow = 24 * 60 * 60_000;
+    if (
+      now - this.lastSweepAt < QUOTA_SWEEP_INTERVAL_MS &&
+      this.minuteHits.size < MAX_QUOTA_ACCOUNTS &&
+      this.dayHits.size < MAX_QUOTA_ACCOUNTS
+    ) {
+      return;
+    }
+    this.lastSweepAt = now;
+
+    for (const [key, list] of this.minuteHits.entries()) {
+      const active = list.filter((ts) => now - ts < minWindow);
+      if (active.length === 0) this.minuteHits.delete(key);
+      else this.minuteHits.set(key, active);
+    }
+    for (const [key, list] of this.dayHits.entries()) {
+      const active = list.filter((ts) => now - ts < dayWindow);
+      if (active.length === 0) this.dayHits.delete(key);
+      else this.dayHits.set(key, active);
+    }
+
+    while (this.minuteHits.size > MAX_QUOTA_ACCOUNTS) {
+      const oldest = this.minuteHits.keys().next().value;
+      if (!oldest) break;
+      this.minuteHits.delete(oldest);
+    }
+    while (this.dayHits.size > MAX_QUOTA_ACCOUNTS) {
+      const oldest = this.dayHits.keys().next().value;
+      if (!oldest) break;
+      this.dayHits.delete(oldest);
+    }
   }
 
   public checkAndConsume(accountKey: string): {
@@ -326,6 +394,7 @@ export class AiQuotaLimiter {
     reason?: string;
   } {
     const now = this.nowFn();
+    this.sweepStale(now);
     const minWindow = 60_000;
     const dayWindow = 24 * 60 * 60_000;
 
@@ -333,7 +402,8 @@ export class AiQuotaLimiter {
     const recentDay = (this.dayHits.get(accountKey) ?? []).filter((ts) => now - ts < dayWindow);
 
     if (recentMin.length >= this.perMinute) {
-      this.minuteHits.set(accountKey, recentMin);
+      if (recentMin.length > 0) this.minuteHits.set(accountKey, recentMin);
+      else this.minuteHits.delete(accountKey);
       return {
         allowed: false,
         remainingMinute: 0,
@@ -343,7 +413,8 @@ export class AiQuotaLimiter {
     }
 
     if (recentDay.length >= this.perDay) {
-      this.dayHits.set(accountKey, recentDay);
+      if (recentDay.length > 0) this.dayHits.set(accountKey, recentDay);
+      else this.dayHits.delete(accountKey);
       return {
         allowed: false,
         remainingMinute: Math.max(0, this.perMinute - recentMin.length),
