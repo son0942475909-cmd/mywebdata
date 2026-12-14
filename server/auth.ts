@@ -72,9 +72,11 @@ export function readDefaultFirestoreDatabaseId(): string {
 }
 
 export function parseAdminEmails(raw?: string): Set<string> {
-  const source = raw && raw.trim().length > 0 ? raw : 'son0942475909@gmail.com';
+  if (!raw || raw.trim().length === 0) {
+    return new Set();
+  }
   return new Set(
-    source
+    raw
       .split(',')
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean),

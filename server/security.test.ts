@@ -500,9 +500,21 @@ test('12. Layer 13 verifyInternalPortalAccess enforces Admin/active Partner RBAC
   assert.equal(overview.layers.length, 13);
   assert.equal(overview.layers[12].id, 13);
 
-  // Verify server-only internal-projects.json dataset integrity (15 member projects, 13 featured units, zero phone PII)
+  // parseAdminEmails must NEVER grant fallback admin when ADMIN_EMAILS is missing or empty
+  assert.equal(parseAdminEmails(undefined).size, 0);
+  assert.equal(parseAdminEmails('').size, 0);
+  assert.equal(parseAdminEmails('   ').size, 0);
+
+  // Private internal-projects.json must NOT be tracked inside server/data/
+  assert.equal(
+    fs.existsSync(path.resolve(process.cwd(), 'server', 'data', 'internal-projects.json')),
+    false,
+    'server/data/internal-projects.json must not exist in repository',
+  );
+
+  // Verify public internal-projects.example.json template structure & zero phone PII
   const rawJson = fs.readFileSync(
-    path.resolve(process.cwd(), 'server', 'data', 'internal-projects.json'),
+    path.resolve(process.cwd(), 'internal-projects.example.json'),
     'utf-8',
   );
   const parsed = JSON.parse(rawJson) as {
@@ -510,12 +522,11 @@ test('12. Layer 13 verifyInternalPortalAccess enforces Admin/active Partner RBAC
     featuredUnits: { id: string; code: string; priceLabelType: string }[];
     projectNews: { id: string; title: string }[];
   };
-  assert.equal(parsed.memberProjects.length, 15);
-  assert.ok(parsed.memberProjects.some((p) => p.name === 'Masteri Era Landmark'));
+  assert.ok(parsed.memberProjects.length >= 1);
   assert.ok(parsed.memberProjects.every((p) => p.memberOnly === true));
-  assert.equal(parsed.featuredUnits.length, 13);
-  assert.ok(parsed.projectNews.length >= 8);
-  // No Vietnamese mobile phone numbers leaked in internal data
+  assert.ok(parsed.featuredUnits.length >= 1);
+  assert.ok(parsed.projectNews.length >= 1);
+  // No Vietnamese mobile phone numbers leaked in example data
   assert.equal(/\b0[35789]\d{8}\b/.test(rawJson), false);
 });
 

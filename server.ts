@@ -237,7 +237,15 @@ async function startServer() {
       }
     }
 
-    const internalPath = path.resolve(__dirname, 'server', 'data', 'internal-projects.json');
+    const configuredPath = (process.env.INTERNAL_PROJECTS_PATH || '').trim();
+    if (!configuredPath) {
+      return res.status(503).json({
+        error:
+          'Chưa cấu hình biến môi trường INTERNAL_PROJECTS_PATH trỏ tới tệp dữ liệu dự án nội bộ ngoài repository.',
+      });
+    }
+
+    const internalPath = path.resolve(configuredPath);
     try {
       const raw = fs.readFileSync(internalPath, 'utf-8');
       const payload = JSON.parse(raw) as Record<string, unknown>;
@@ -245,7 +253,7 @@ async function startServer() {
       return res.json(payload);
     } catch {
       return res.status(503).json({
-        error: 'Máy chủ chưa có tệp dữ liệu dự án nội bộ.',
+        error: 'Không thể đọc tệp dữ liệu dự án nội bộ tại INTERNAL_PROJECTS_PATH.',
       });
     }
   });
