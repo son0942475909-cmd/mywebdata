@@ -28,7 +28,8 @@ function getShieldCopy(reason: ShieldReason): { title: string; message: string; 
     return {
       title: 'Đã tạm che nội dung bảo vệ hệ thống',
       message:
-        'Trình duyệt đang mở công cụ kiểm tra mã (DevTools). Vui lòng đóng DevTools để tiếp tục xem trang.',
+        'Phát hiện thay đổi kích thước khung kiểm tra trình duyệt. Vui lòng đóng DevTools nếu đang mở để bảo vệ dữ liệu nội bộ.',
+      buttonLabel: 'Tiếp tục làm việc',
     };
   }
   if (reason === 'blur') {

@@ -35,9 +35,11 @@ export function installScreenGuard(options: ScreenGuardOptions): () => void {
     unmountInternalWatermark();
   }
 
-  // Active screenshot / print / blur blocking runs in production builds (unless VITE_BLOCK_SCREENSHOT=0)
-  if (!shouldBlockScreenshot(options.env)) {
+  // Active screenshot / print / blur blocking runs ONLY in internal views in production (unless VITE_BLOCK_SCREENSHOT=0)
+  if (!shouldBlockScreenshot(options.env, options.isInternalView)) {
+    document.documentElement.classList.remove('screen-guard-active');
     return () => {
+      document.documentElement.classList.remove('screen-guard-active');
       unmountInternalWatermark();
     };
   }

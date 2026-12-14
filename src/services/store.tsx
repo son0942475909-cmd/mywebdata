@@ -27,6 +27,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  logFirestoreError,
 } from '../firebase';
 import {
   DEFAULT_SITE_CONFIG,
@@ -90,163 +91,23 @@ import {
   isDemoModeEnabled,
 } from '../utils/clientSecurity';
 import type { SiteSectionKey } from '../types/realEstate';
+import { buildPathForRoute, resolveRouteFromLocation } from './routing';
+import {
+  buildInterestWithAttribution,
+  readSessionAttribution,
+  resolveLeadSourceFromAttribution,
+} from '../utils/attribution';
 
-function mergeSectionOrder(existing?: SiteSectionKey[]): SiteSectionKey[] {
-  if (!Array.isArray(existing) || existing.length === 0) {
-    return [...DEFAULT_SITE_CONFIG.sectionOrder];
-  }
-  const result = [...existing];
-  for (const key of DEFAULT_SITE_CONFIG.sectionOrder) {
-    if (!result.includes(key)) {
-      if (key === 'amenities') {
-        const idx = result.indexOf('subdivisions');
-        if (idx >= 0) result.splice(idx + 1, 0, key);
-        else result.push(key);
-      } else if (key === 'legal') {
-        const idx = result.indexOf('amenities');
-        if (idx >= 0) result.splice(idx + 1, 0, key);
-        else result.push(key);
-      } else if (key === 'faq') {
-        const idx = result.indexOf('gallery');
-        if (idx >= 0) result.splice(idx + 1, 0, key);
-        else result.push(key);
-      } else {
-        result.push(key);
-      }
-    }
-  }
-  return result;
-}
-
-const STORAGE_KEY = 'spring_town_state_v2';
-
-interface PersistedLocalState {
-  units: Unit[];
-  leads: Lead[];
-  appointments: Appointment[];
-  deals: Deal[];
-  news: NewsArticle[];
-  siteConfig: SiteConfig;
-  accounts: UserAccountProfile[];
-  customerFavorites: CustomerFavorite[];
-  partnerReferrals: PartnerReferral[];
-  tasks: StaffTask[];
-  chatMessages: ChatMessage[];
-  listings: PropertyListing[];
-  notifications: StaffNotification[];
-  workspaceTheme: WorkspaceThemeMode;
-}
-
-function getDefaultLocalState(): PersistedLocalState {
-  return {
-    units: SEED_UNITS,
-    leads: SEED_LEADS,
-    appointments: SEED_APPOINTMENTS,
-    deals: SEED_DEALS,
-    news: SEED_NEWS,
-    siteConfig: DEFAULT_SITE_CONFIG,
-    accounts: SEED_ACCOUNTS,
-    customerFavorites: SEED_CUSTOMER_FAVORITES,
-    partnerReferrals: SEED_PARTNER_REFERRALS,
-    tasks: SEED_TASKS,
-    chatMessages: SEED_CHAT_MESSAGES,
-    listings: SEED_LISTINGS,
-    notifications: SEED_NOTIFICATIONS,
-    workspaceTheme: 'light',
-  };
-}
-
-function loadLocalState(): PersistedLocalState {
-  const defaults = getDefaultLocalState();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<PersistedLocalState>;
-    return {
-      units: Array.isArray(parsed.units) && parsed.units.length > 0 ? parsed.units : defaults.units,
-      leads: Array.isArray(parsed.leads) && parsed.leads.length > 0 ? parsed.leads : defaults.leads,
-      appointments:
-        Array.isArray(parsed.appointments) && parsed.appointments.length > 0
-          ? parsed.appointments
-          : defaults.appointments,
-      deals: Array.isArray(parsed.deals) && parsed.deals.length > 0 ? parsed.deals : defaults.deals,
-      news: Array.isArray(parsed.news) && parsed.news.length > 0 ? parsed.news : defaults.news,
-      siteConfig: parsed.siteConfig
-        ? {
-            ...DEFAULT_SITE_CONFIG,
-            ...parsed.siteConfig,
-            sectionOrder: mergeSectionOrder(parsed.siteConfig.sectionOrder),
-            hotline:
-              !parsed.siteConfig.hotline || parsed.siteConfig.hotline === 'Đang cập nhật'
-                ? DEFAULT_SITE_CONFIG.hotline
-                : parsed.siteConfig.hotline,
-            seoTitle:
-              !parsed.siteConfig.seoTitle || parsed.siteConfig.seoTitle.includes('Spring Town')
-                ? DEFAULT_SITE_CONFIG.seoTitle
-                : parsed.siteConfig.seoTitle,
-            domain:
-              !parsed.siteConfig.domain || parsed.siteConfig.domain.includes('springtown')
-                ? DEFAULT_SITE_CONFIG.domain
-                : parsed.siteConfig.domain,
-          }
-        : defaults.siteConfig,
-      accounts:
-        Array.isArray(parsed.accounts) && parsed.accounts.length > 0
-          ? parsed.accounts
-          : defaults.accounts,
-      customerFavorites: Array.isArray(parsed.customerFavorites)
-        ? parsed.customerFavorites
-        : defaults.customerFavorites,
-      partnerReferrals:
-        Array.isArray(parsed.partnerReferrals) && parsed.partnerReferrals.length > 0
-          ? parsed.partnerReferrals
-          : defaults.partnerReferrals,
-      tasks: Array.isArray(parsed.tasks) && parsed.tasks.length > 0 ? parsed.tasks : defaults.tasks,
-      chatMessages:
-        Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0
-          ? parsed.chatMessages
-          : defaults.chatMessages,
-      listings:
-        Array.isArray(parsed.listings) && parsed.listings.length > 0
-          ? parsed.listings.map((item) => ({
-              ...item,
-              description: typeof item.description === 'string' ? item.description : '',
-              authorUid:
-                typeof item.authorUid === 'string' && item.authorUid.length > 0
-                  ? item.authorUid
-                  : item.isMine
-                    ? 'admin-demo'
-                    : 'partner-demo-1',
-              authorRole:
-                item.authorRole === 'admin' || item.authorRole === 'partner'
-                  ? item.authorRole
-                  : item.isMine
-                    ? 'admin'
-                    : 'partner',
-              agencyName:
-                typeof item.agencyName === 'string'
-                  ? item.agencyName
-                  : item.isMine
-                    ? 'Vinhomes Mỹ Lâm · Phòng kinh doanh'
-                    : 'Đại lý F1 mẫu',
-              approvalStatus:
-                item.approvalStatus === 'Chờ duyệt' ||
-                item.approvalStatus === 'Đã duyệt' ||
-                item.approvalStatus === 'Từ chối'
-                  ? item.approvalStatus
-                  : 'Đã duyệt',
-            }))
-          : defaults.listings,
-      notifications:
-        Array.isArray(parsed.notifications) && parsed.notifications.length > 0
-          ? parsed.notifications
-          : defaults.notifications,
-      workspaceTheme: parsed.workspaceTheme ?? 'light',
-    };
-  } catch {
-    return defaults;
-  }
-}
+import {
+  DEMO_STORAGE_KEY,
+  LEGACY_PII_STORAGE_KEY,
+  PREFS_STORAGE_KEY,
+  getDefaultLocalState,
+  loadLocalState,
+  mergeSectionOrder,
+  type PersistedLocalState,
+  type PersistedPublicPrefs,
+} from './localPersistence';
 
 export interface ListingMutationPayload {
   category: ListingCategory;
@@ -369,28 +230,7 @@ interface SpringTownContextValue {
 const SpringTownContext = createContext<SpringTownContextValue | null>(null);
 
 function resolveInitialRoute(): { view: AppView; tab: AdminTab; partnerTab: PartnerTab } {
-  const hash = window.location.hash.toLowerCase();
-  if (hash === '#du-an' || hash.startsWith('#du-an/')) {
-    return { view: 'projects', tab: 'dashboard', partnerTab: 'overview' };
-  }
-  if (hash === '#dang-nhap') return { view: 'login', tab: 'dashboard', partnerTab: 'overview' };
-  if (hash === '#khach-hang') return { view: 'customer', tab: 'dashboard', partnerTab: 'overview' };
-  if (hash === '#doi-tac-du-an') {
-    return { view: 'partner', tab: 'dashboard', partnerTab: 'projects' };
-  }
-  if (hash === '#doi-tac') return { view: 'partner', tab: 'dashboard', partnerTab: 'overview' };
-  if (hash === '#quan-tri') return { view: 'admin', tab: 'dashboard', partnerTab: 'overview' };
-  if (hash === '#quan-tri-bang-hang') {
-    return { view: 'admin', tab: 'inventory', partnerTab: 'overview' };
-  }
-  if (hash === '#quan-tri-khach-hang') {
-    return { view: 'admin', tab: 'customers', partnerTab: 'overview' };
-  }
-  if (hash === '#quan-tri-web') return { view: 'admin', tab: 'web', partnerTab: 'overview' };
-  if (hash === '#quan-tri-bao-mat') {
-    return { view: 'admin', tab: 'security', partnerTab: 'overview' };
-  }
-  return { view: 'public', tab: 'dashboard', partnerTab: 'overview' };
+  return resolveRouteFromLocation(window.location.pathname, window.location.hash);
 }
 
 function getDemoProfileForRole(role: UserRole): UserAccountProfile {
@@ -465,30 +305,60 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
   const activeRole: UserRole | null = currentProfile?.role ?? (isCloudAdmin ? 'admin' : null);
   const isDemoAdmin = Boolean(currentProfile?.role === 'admin' && currentProfile.isDemo);
 
-  // Persist local state cleanly
+  // Persist non-PII public/theme preferences cleanly
   useEffect(() => {
     try {
-      const payload: PersistedLocalState = {
-        units,
-        leads,
-        appointments,
-        deals,
-        news,
+      const prefs: PersistedPublicPrefs = {
         siteConfig,
-        accounts,
-        customerFavorites,
-        partnerReferrals,
-        tasks,
-        chatMessages,
-        listings,
-        notifications,
         workspaceTheme,
       };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
     } catch {
       // ignore storage quota errors
     }
+  }, [siteConfig, workspaceTheme]);
+
+  // Persist demo sandbox state ONLY in dev demo mode when no real Cloud user is signed in (never persist real Cloud PII)
+  useEffect(() => {
+    if (!demoModeEnabled || user || (currentProfile && !currentProfile.isDemo)) {
+      try {
+        window.localStorage.removeItem(DEMO_STORAGE_KEY);
+        window.localStorage.removeItem(LEGACY_PII_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      try {
+        const payload: PersistedLocalState = {
+          units,
+          leads,
+          appointments,
+          deals,
+          news,
+          siteConfig,
+          accounts,
+          customerFavorites,
+          partnerReferrals,
+          tasks,
+          chatMessages,
+          listings,
+          notifications,
+          workspaceTheme,
+        };
+        window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // ignore storage quota errors
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
   }, [
+    demoModeEnabled,
+    user,
+    currentProfile,
     units,
     leads,
     appointments,
@@ -513,9 +383,9 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
     }
   }, [siteConfig.accentTheme, siteConfig.seoTitle]);
 
-  // Sync direct hash navigation (#du-an, #doi-tac-du-an, #quan-tri, etc.)
+  // Sync browser Back/Forward (popstate) and direct hash navigation (#du-an, #quan-tri, etc.)
   useEffect(() => {
-    const onHashChange = () => {
+    const syncFromLocation = () => {
       const next = resolveInitialRoute();
       setView(next.view);
       setAdminTabState(next.tab);
@@ -536,8 +406,12 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         }
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, [demoModeEnabled]);
 
   // Listen to Firebase Auth state and resolve user profile/role from Firestore
@@ -708,7 +582,6 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
     const unsubFavs = onSnapshot(
       query(collection(db, 'customerFavorites'), where('userId', '==', user.uid), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setCustomerFavorites(
           snap.docs.map((d) => {
             const data = d.data();
@@ -724,8 +597,8 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
           }),
         );
       },
-      () => {
-        // Keep local state if rule or empty
+      (error) => {
+        logFirestoreError(error, OperationType.LIST, 'customerFavorites');
       },
     );
     return () => unsubFavs();
@@ -739,7 +612,6 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
     const unsubRefs = onSnapshot(
       query(collection(db, 'partnerReferrals'), where('partnerUid', '==', user.uid), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setPartnerReferrals(
           snap.docs.map((d) => {
             const data = d.data();
@@ -760,13 +632,12 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'partnerReferrals');
+        logFirestoreError(error, OperationType.LIST, 'partnerReferrals');
       },
     );
     const unsubMyListings = onSnapshot(
       query(collection(db, 'listings'), where('authorUid', '==', user.uid), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         const myCloudListings: PropertyListing[] = snap.docs.map((d) => {
           const data = d.data();
           return {
@@ -798,7 +669,7 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         });
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'listings');
+        logFirestoreError(error, OperationType.LIST, 'listings');
       },
     );
     return () => {
@@ -810,11 +681,54 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
   // Live Admin Cloud Sync (strictly gated on authReady && user && isCloudAdmin)
   useEffect(() => {
     if (!authReady || !user || !isCloudAdmin) return;
+    let active = true;
+
+    // Merge server-side backed-up leads so 0% of public leads are ever lost if client Firestore failed
+    void (async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/leads/backup', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (!active || !res.ok) return;
+        const body = (await res.json()) as {
+          leads?: {
+            id: string;
+            fullName: string;
+            phone: string;
+            source: Lead['source'];
+            interest: string;
+            assignee: string;
+          }[];
+        };
+        const backupLeads = Array.isArray(body.leads) ? body.leads : [];
+        if (backupLeads.length === 0) return;
+        setLeads((prev) => {
+          const existingIds = new Set(prev.map((l) => l.id));
+          const missing: Lead[] = backupLeads
+            .filter((b) => !existingIds.has(b.id))
+            .map((b) => ({
+              id: b.id,
+              fullName: b.fullName,
+              phone: b.phone,
+              source: b.source || 'Web dự án',
+              interest: b.interest,
+              status: 'Khách mới',
+              assignee: b.assignee || 'Chưa giao',
+              nextFollowUp: 'Cần gọi ngay',
+              timeAgoLabel: 'Sao lưu máy chủ',
+              notes: [],
+            }));
+          return missing.length > 0 ? [...missing, ...prev] : prev;
+        });
+      } catch {
+        // optional backup endpoint
+      }
+    })();
 
     const unsubLeads = onSnapshot(
       query(collection(db, 'leads'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         const cloudLeads: Lead[] = snap.docs.map((d) => {
           const data = d.data();
           return {
@@ -832,14 +746,46 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         });
         setLeads((prev) => {
           const notesById = new Map(prev.map((l) => [l.id, l.notes]));
-          return cloudLeads.map((cl) => ({
-            ...cl,
-            notes: notesById.get(cl.id) ?? cl.notes,
-          }));
+          const backupOnly = prev.filter((l) => l.timeAgoLabel === 'Sao lưu máy chủ' && !cloudLeads.some((c) => c.id === l.id));
+          return [
+            ...cloudLeads.map((cl) => ({
+              ...cl,
+              notes: notesById.get(cl.id) ?? cl.notes,
+            })),
+            ...backupOnly,
+          ];
         });
+
+        // Hydrate persisted subcollection care notes (leads/{leadId}/notes) so notes never disappear on refresh
+        void Promise.all(
+          cloudLeads.map(async (cl) => {
+            try {
+              const notesSnap = await getDocs(
+                query(collection(db, 'leads', cl.id, 'notes'), limit(30)),
+              );
+              if (!active || notesSnap.empty) return;
+              const loadedNotes: LeadNote[] = notesSnap.docs.map((nd) => {
+                const ndata = nd.data();
+                return {
+                  id: nd.id,
+                  leadId: cl.id,
+                  timeLabel: String(ndata.timeLabel ?? ''),
+                  content: String(ndata.content ?? ''),
+                  authorName: String(ndata.authorName ?? 'Quản lý'),
+                  authorUid: typeof ndata.authorUid === 'string' ? ndata.authorUid : undefined,
+                };
+              });
+              setLeads((prev) =>
+                prev.map((item) => (item.id === cl.id ? { ...item, notes: loadedNotes } : item)),
+              );
+            } catch {
+              // ignore individual note fetch error
+            }
+          }),
+        );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'leads');
+        logFirestoreError(error, OperationType.LIST, 'leads');
       },
     );
 
@@ -864,14 +810,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'units');
+        logFirestoreError(error, OperationType.LIST, 'units');
       },
     );
 
     const unsubAppointments = onSnapshot(
       query(collection(db, 'appointments'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setAppointments(
           snap.docs.map((d) => {
             const data = d.data();
@@ -887,14 +832,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'appointments');
+        logFirestoreError(error, OperationType.LIST, 'appointments');
       },
     );
 
     const unsubDeals = onSnapshot(
       query(collection(db, 'deals'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setDeals(
           snap.docs.map((d) => {
             const data = d.data();
@@ -911,14 +855,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'deals');
+        logFirestoreError(error, OperationType.LIST, 'deals');
       },
     );
 
     const unsubUsers = onSnapshot(
       query(collection(db, 'users'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setAccounts(
           snap.docs.map((d) => {
             const data = d.data();
@@ -937,14 +880,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'users');
+        logFirestoreError(error, OperationType.LIST, 'users');
       },
     );
 
     const unsubAllReferrals = onSnapshot(
       query(collection(db, 'partnerReferrals'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setPartnerReferrals(
           snap.docs.map((d) => {
             const data = d.data();
@@ -965,14 +907,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'partnerReferrals');
+        logFirestoreError(error, OperationType.LIST, 'partnerReferrals');
       },
     );
 
     const unsubAllListings = onSnapshot(
       query(collection(db, 'listings'), limit(50)),
       (snap) => {
-        if (snap.empty) return;
         setListings(
           snap.docs.map((d) => {
             const data = d.data();
@@ -1002,11 +943,12 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         );
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'listings');
+        logFirestoreError(error, OperationType.LIST, 'listings');
       },
     );
 
     return () => {
+      active = false;
       unsubLeads();
       unsubUnits();
       unsubAppointments();
@@ -1020,33 +962,13 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
   const navigate = useCallback((nextView: AppView, tab?: AdminTab) => {
     setView(nextView);
     if (tab) setAdminTabState(tab);
-    if (nextView === 'public') {
-      window.history.replaceState(null, '', '#top');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (nextView === 'projects') {
-      window.history.replaceState(null, '', '#du-an');
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } else if (nextView === 'login') {
-      window.history.replaceState(null, '', '#dang-nhap');
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } else if (nextView === 'customer') {
-      window.history.replaceState(null, '', '#khach-hang');
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } else if (nextView === 'partner') {
-      window.history.replaceState(null, '', '#doi-tac');
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    } else {
-      const targetTab = tab ?? 'dashboard';
-      const hashMap: Partial<Record<AdminTab, string>> = {
-        dashboard: '#quan-tri',
-        inventory: '#quan-tri-bang-hang',
-        customers: '#quan-tri-khach-hang',
-        web: '#quan-tri-web',
-        security: '#quan-tri-bao-mat',
-      };
-      window.history.replaceState(null, '', hashMap[targetTab] ?? '#quan-tri');
-      window.scrollTo({ top: 0, behavior: 'auto' });
+    const targetTab = tab ?? 'dashboard';
+    const nextPath = buildPathForRoute(nextView, targetTab, 'overview');
+    const currentUrl = `${window.location.pathname}${window.location.hash}`;
+    if (currentUrl !== nextPath) {
+      window.history.pushState({ view: nextView, tab: targetTab }, '', nextPath);
     }
+    window.scrollTo({ top: 0, behavior: nextView === 'public' ? 'smooth' : 'auto' });
   }, []);
 
   const setAdminTab = useCallback(
@@ -1058,7 +980,11 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
 
   const setPartnerTab = useCallback((tab: PartnerTab) => {
     setPartnerTabState(tab);
-    window.history.replaceState(null, '', tab === 'projects' ? '#doi-tac-du-an' : '#doi-tac');
+    const nextPath = buildPathForRoute('partner', 'dashboard', tab);
+    const currentUrl = `${window.location.pathname}${window.location.hash}`;
+    if (currentUrl !== nextPath) {
+      window.history.pushState({ view: 'partner', partnerTab: tab }, '', nextPath);
+    }
   }, []);
 
   const signInWithGoogleForRole = useCallback(
@@ -1221,15 +1147,39 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
     enterDemoRole('admin');
   }, [enterDemoRole]);
 
+  const resetSensitiveSessionState = useCallback(() => {
+    const cleanDefaults = getDefaultLocalState(demoModeEnabled);
+    setLeads(cleanDefaults.leads);
+    setAppointments(cleanDefaults.appointments);
+    setDeals(cleanDefaults.deals);
+    setAccounts(cleanDefaults.accounts);
+    setCustomerFavorites(cleanDefaults.customerFavorites);
+    setPartnerReferrals(cleanDefaults.partnerReferrals);
+    setTasks(cleanDefaults.tasks);
+    setChatMessages(cleanDefaults.chatMessages);
+    setNotifications(cleanDefaults.notifications);
+    setListings(cleanDefaults.listings);
+    try {
+      window.localStorage.removeItem(LEGACY_PII_STORAGE_KEY);
+      if (!demoModeEnabled) {
+        window.localStorage.removeItem(DEMO_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [demoModeEnabled]);
+
   const logout = useCallback(async () => {
     setAuthError(null);
     setAuthNotice(null);
     setCurrentProfile(null);
+    setIsCloudAdmin(false);
+    resetSensitiveSessionState();
     if (auth.currentUser) {
       await signOut(auth);
     }
     navigate('public');
-  }, [navigate]);
+  }, [navigate, resetSensitiveSessionState]);
 
   // Layer 7: Automatic idle logout after 30 minutes of inactivity (configurable via VITE_IDLE_LOGOUT_MINUTES)
   useEffect(() => {
@@ -1240,6 +1190,8 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
 
     const triggerIdleLogout = async () => {
       setCurrentProfile(null);
+      setIsCloudAdmin(false);
+      resetSensitiveSessionState();
       if (auth.currentUser) {
         try {
           await signOut(auth);
@@ -1278,7 +1230,7 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         window.removeEventListener(evt, resetTimer);
       }
     };
-  }, [currentProfile, navigate]);
+  }, [currentProfile, navigate, resetSensitiveSessionState]);
 
   const submitPublicLead = useCallback(
     async (payload: { fullName: string; phone: string; interest: string }) => {
@@ -1288,13 +1240,16 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         minute: '2-digit',
       });
       const assignee = siteConfig.defaultAssignee.trim() || 'Chưa giao';
+      const attribution = readSessionAttribution();
+      const resolvedSource = resolveLeadSourceFromAttribution(attribution, 'Web dự án');
+      const enrichedInterest = buildInterestWithAttribution(payload.interest, attribution, 160);
 
       const newLead: Lead = {
         id: leadId,
         fullName: payload.fullName.trim().slice(0, 100),
         phone: payload.phone.trim().slice(0, 20),
-        source: 'Web dự án',
-        interest: payload.interest.trim().slice(0, 160),
+        source: resolvedSource,
+        interest: enrichedInterest,
         status: 'Khách mới',
         assignee,
         nextFollowUp: 'Cần gọi ngay',
@@ -1304,30 +1259,63 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
             id: `note-${Date.now()}`,
             leadId,
             timeLabel: nowTime,
-            content: `Khách để lại thông tin trên form web dự án (${payload.interest.trim()}).`,
+            content: `Khách để lại thông tin trên form web dự án (${enrichedInterest}).`,
             authorName: 'Hệ thống',
           },
         ],
       };
 
-      setLeads((prev) => [newLead, ...prev]);
-
-      try {
-        await setDoc(doc(db, 'leads', leadId), {
+      const [firestoreRes, serverBackupRes] = await Promise.allSettled([
+        setDoc(doc(db, 'leads', leadId), {
           fullName: newLead.fullName,
           phone: newLead.phone,
-          source: 'Web dự án',
+          source: newLead.source,
           interest: newLead.interest,
           status: 'Khách mới',
           assignee: newLead.assignee,
           nextFollowUp: newLead.nextFollowUp,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
-      } catch (error) {
-        console.warn('Firestore public lead write skipped or failed:', error);
+        }),
+        fetch('/api/leads/public', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: leadId,
+            fullName: newLead.fullName,
+            phone: newLead.phone,
+            interest: newLead.interest,
+            source: newLead.source,
+            assignee: newLead.assignee,
+          }),
+        }),
+      ]);
+
+      const firestoreOk = firestoreRes.status === 'fulfilled';
+      let serverOk = false;
+      let serverRejectionMsg: string | null = null;
+
+      if (serverBackupRes.status === 'fulfilled') {
+        if (serverBackupRes.value.ok) {
+          serverOk = true;
+        } else if (serverBackupRes.value.status === 400 || serverBackupRes.value.status === 429) {
+          try {
+            const errBody = (await serverBackupRes.value.json()) as { error?: string };
+            serverRejectionMsg = errBody.error || null;
+          } catch {
+            // ignore
+          }
+        }
       }
 
+      if (!firestoreOk && !serverOk) {
+        throw new Error(
+          serverRejectionMsg ||
+            'Không thể kết nối máy chủ để lưu thông tin đăng ký. Vui lòng kiểm tra kết nối mạng hoặc liên hệ trực tiếp Hotline / Zalo.',
+        );
+      }
+
+      setLeads((prev) => [newLead, ...prev]);
       return newLead;
     },
     [siteConfig.defaultAssignee],
@@ -1390,6 +1378,7 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
         id,
         time: payload.time.trim().slice(0, 20),
         customerName: customerName.slice(0, 100),
+        customerUid: currentProfile?.uid,
         detail: payload.detail.trim().slice(0, 160),
         status: 'Hẹn xem dự án',
         subdivision: payload.subdivision,
@@ -1562,7 +1551,11 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
 
   const updateAccountRole = useCallback(
     async (uid: string, role: UserRole) => {
-      const partnerCode = role === 'partner' ? `ML-F1-${String(Math.floor(100 + Math.random() * 899))}` : '';
+      const targetAcc = accounts.find((a) => a.uid === uid);
+      const partnerCode =
+        role === 'partner'
+          ? targetAcc?.partnerCode || `ML-F1-${String(Math.floor(100 + Math.random() * 899))}`
+          : '';
       setAccounts((prev) =>
         prev.map((acc) =>
           acc.uid === uid
@@ -1571,26 +1564,41 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
                 role,
                 requestedRole: 'none',
                 status: 'active',
-                partnerCode: role === 'partner' ? acc.partnerCode || partnerCode : '',
+                partnerCode,
               }
             : acc,
         ),
       );
       if (isCloudAdmin) {
+        const cleanUid = sanitizeDocId(uid);
         try {
-          await updateDoc(doc(db, 'users', sanitizeDocId(uid)), {
+          await updateDoc(doc(db, 'users', cleanUid), {
             role,
             requestedRole: 'none',
             status: 'active',
             partnerCode,
             updatedAt: serverTimestamp(),
           });
+          if (role === 'admin') {
+            await setDoc(doc(db, 'admins', cleanUid), {
+              email: (targetAcc?.email || 'admin@vinhomes-mylam.vn').slice(0, 120),
+              role: 'Quản lý',
+              displayName: (targetAcc?.displayName || 'Quản trị viên').slice(0, 80),
+              createdAt: serverTimestamp(),
+            });
+          } else {
+            try {
+              await deleteDoc(doc(db, 'admins', cleanUid));
+            } catch {
+              // ignore if user was not previously in /admins
+            }
+          }
         } catch {
           // ignore local seed doc
         }
       }
     },
-    [isCloudAdmin],
+    [accounts, isCloudAdmin],
   );
 
   const updateUnitStatus = useCallback(
@@ -2236,79 +2244,149 @@ export function SpringTownProvider({ children }: { children: React.ReactNode }) 
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   }, []);
 
-  const value: SpringTownContextValue = {
-    view,
-    adminTab,
-    customerTab,
-    partnerTab,
-    navigate,
-    setAdminTab,
-    setCustomerTab,
-    setPartnerTab,
-    user,
-    authReady,
-    currentProfile,
-    activeRole,
-    isCloudAdmin,
-    isDemoAdmin,
-    demoModeEnabled,
-    authError,
-    authNotice,
-    signInWithGoogle,
-    signInWithGoogleForRole,
-    enterDemoRole,
-    enterDemoAdmin,
-    logout,
-    logoutAdmin: logout,
-    units,
-    leads,
-    appointments,
-    deals,
-    news,
-    staff: SEED_STAFF,
-    accounts,
-    customerFavorites,
-    partnerReferrals,
-    siteConfig,
-    selectedInterestPrefill,
-    setSelectedInterestPrefill,
-    submitPublicLead,
-    toggleFavoriteUnit,
-    bookCustomerVisit,
-    submitPartnerReferral,
-    updatePartnerReferralStatus,
-    approvePartnerAccount,
-    updateAccountRole,
-    updateUnitStatus,
-    updateUnitPrice,
-    addUnit,
-    updateLead,
-    addLeadNote,
-    addAppointment,
-    updateAppointmentStatus,
-    addDeal,
-    updateDealStage,
-    updateSiteConfig,
-    toggleNewsPublished,
-    addNewsArticle,
-    updateNewsArticle,
-    seedDemoToCloud,
-    tasks,
-    addTask,
-    updateTaskStatus,
-    chatMessages,
-    sendChatMessage,
-    listings,
-    addListing,
-    updateListing,
-    moderateListing,
-    deleteListing,
-    notifications,
-    markNotificationRead,
-    markAllNotificationsRead,
-    workspaceTheme,
-    setWorkspaceTheme,
-  };
+  const value: SpringTownContextValue = useMemo(
+    () => ({
+      view,
+      adminTab,
+      customerTab,
+      partnerTab,
+      navigate,
+      setAdminTab,
+      setCustomerTab,
+      setPartnerTab,
+      user,
+      authReady,
+      currentProfile,
+      activeRole,
+      isCloudAdmin,
+      isDemoAdmin,
+      demoModeEnabled,
+      authError,
+      authNotice,
+      signInWithGoogle,
+      signInWithGoogleForRole,
+      enterDemoRole,
+      enterDemoAdmin,
+      logout,
+      logoutAdmin: logout,
+      units,
+      leads,
+      appointments,
+      deals,
+      news,
+      staff: SEED_STAFF,
+      accounts,
+      customerFavorites,
+      partnerReferrals,
+      siteConfig,
+      selectedInterestPrefill,
+      setSelectedInterestPrefill,
+      submitPublicLead,
+      toggleFavoriteUnit,
+      bookCustomerVisit,
+      submitPartnerReferral,
+      updatePartnerReferralStatus,
+      approvePartnerAccount,
+      updateAccountRole,
+      updateUnitStatus,
+      updateUnitPrice,
+      addUnit,
+      updateLead,
+      addLeadNote,
+      addAppointment,
+      updateAppointmentStatus,
+      addDeal,
+      updateDealStage,
+      updateSiteConfig,
+      toggleNewsPublished,
+      addNewsArticle,
+      updateNewsArticle,
+      seedDemoToCloud,
+      tasks,
+      addTask,
+      updateTaskStatus,
+      chatMessages,
+      sendChatMessage,
+      listings,
+      addListing,
+      updateListing,
+      moderateListing,
+      deleteListing,
+      notifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+      workspaceTheme,
+      setWorkspaceTheme,
+    }),
+    [
+      view,
+      adminTab,
+      customerTab,
+      partnerTab,
+      navigate,
+      setAdminTab,
+      setPartnerTab,
+      user,
+      authReady,
+      currentProfile,
+      activeRole,
+      isCloudAdmin,
+      isDemoAdmin,
+      demoModeEnabled,
+      authError,
+      authNotice,
+      signInWithGoogle,
+      signInWithGoogleForRole,
+      enterDemoRole,
+      enterDemoAdmin,
+      logout,
+      units,
+      leads,
+      appointments,
+      deals,
+      news,
+      accounts,
+      customerFavorites,
+      partnerReferrals,
+      siteConfig,
+      selectedInterestPrefill,
+      submitPublicLead,
+      toggleFavoriteUnit,
+      bookCustomerVisit,
+      submitPartnerReferral,
+      updatePartnerReferralStatus,
+      approvePartnerAccount,
+      updateAccountRole,
+      updateUnitStatus,
+      updateUnitPrice,
+      addUnit,
+      updateLead,
+      addLeadNote,
+      addAppointment,
+      updateAppointmentStatus,
+      addDeal,
+      updateDealStage,
+      updateSiteConfig,
+      toggleNewsPublished,
+      addNewsArticle,
+      updateNewsArticle,
+      seedDemoToCloud,
+      tasks,
+      addTask,
+      updateTaskStatus,
+      chatMessages,
+      sendChatMessage,
+      listings,
+      addListing,
+      updateListing,
+      moderateListing,
+      deleteListing,
+      notifications,
+      markNotificationRead,
+      markAllNotificationsRead,
+      workspaceTheme,
+    ],
+  );
 
   return <SpringTownContext.Provider value={value}>{children}</SpringTownContext.Provider>;
 }

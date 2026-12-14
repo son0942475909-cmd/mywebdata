@@ -1,6 +1,0 @@
-{
-  "name": "Vinhomes Mỹ Lâm",
-  "description": "Đô thị nghỉ dưỡng khoáng nóng Vinhomes Mỹ Lâm (540 ha, Tuyên Quang) và trang quản trị của đơn vị phân phối.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

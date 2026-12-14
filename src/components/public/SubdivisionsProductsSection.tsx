@@ -56,7 +56,25 @@ export function SubdivisionsProductsSection({
                   data-testid={`subdivision-card-${zone.id}`}
                   className="bg-white border border-[#DFD7CC] rounded-2xl overflow-hidden flex flex-col justify-between"
                 >
-                  {/* Clean typographic header — photo intentionally left blank until official subdivision photos are available */}
+                  {/* Illustrative render — lazy-loaded with fixed aspect ratio to avoid layout shift */}
+                  <div className="relative aspect-[75/56] sm:aspect-[16/9] overflow-hidden bg-[#EFE9E1]">
+                    <img
+                      src={zone.image}
+                      alt={`Phối cảnh minh họa ${zone.name}`}
+                      width={1200}
+                      height={896}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+                    />
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-[#0D1915]/55 via-transparent to-transparent pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <span className="absolute left-4 bottom-3 text-[11px] font-medium text-white/90 bg-black/30 backdrop-blur-sm px-2 py-0.5 rounded-md">
+                      Phối cảnh minh họa
+                    </span>
+                  </div>
                   <div className="px-6 pt-6 pb-5 border-b border-[#EFE9E1] bg-[#FAF7F3] flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
                       <div

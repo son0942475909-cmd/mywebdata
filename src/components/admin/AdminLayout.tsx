@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import type { AdminTab } from '../../types/realEstate';
 import { useSpringTown } from '../../services/store';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { useResolvedDarkMode } from '../../hooks/useResolvedDarkMode';
 import { StaffHomeView } from './StaffHomeView';
 import { StaffBusinessHubView } from './StaffBusinessHubView';
 import { StaffProjectsMapView } from './StaffProjectsMapView';
@@ -79,9 +81,13 @@ export function AdminLayout() {
   } = useSpringTown();
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useModalBehavior(mobileSidebarOpen, () => setMobileSidebarOpen(false));
   const [focusedLeadId, setFocusedLeadId] = useState<string | null>(null);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
+  const [pendingCustomerQuery, setPendingCustomerQuery] = useState<string | null>(null);
+  const clearFocusedLead = useCallback(() => setFocusedLeadId(null), []);
+  const clearPendingCustomerQuery = useCallback(() => setPendingCustomerQuery(null), []);
 
   const unreadNotiCount = notifications.filter((n) => !n.read).length;
   const pendingListingsCount = listings.filter((l) => l.approvalStatus === 'Chờ duyệt').length;
@@ -95,7 +101,8 @@ export function AdminLayout() {
       .join('')
       .toUpperCase() || 'QL';
 
-  const isDarkPreference = workspaceTheme === 'dark';
+  // Resolves 'auto' (18:00–06:00) and 'system' (prefers-color-scheme) as well as explicit modes.
+  const isDarkPreference = useResolvedDarkMode(workspaceTheme);
 
   const primaryNav: {
     id: AdminTab;
@@ -288,6 +295,7 @@ export function AdminLayout() {
 
   return (
     <div
+      data-admin-theme={isDarkPreference ? 'dark' : 'light'}
       className={`min-h-screen flex ${
         isDarkPreference
           ? 'bg-[#121916] text-[#F1F5F3]'
@@ -342,7 +350,8 @@ export function AdminLayout() {
               </button>
             )}
 
-            <h1 className="text-base sm:text-lg font-bold text-[#15241F] truncate">
+            {/* Top-bar title is a <p>: each view renders its own page heading */}
+            <p className="text-base sm:text-lg font-bold text-[#15241F] truncate" aria-live="polite">
               {adminTab === 'dashboard' ? (
                 <>
                   <span className="font-normal text-[#4B5852]">Xin chào, </span>
@@ -351,7 +360,7 @@ export function AdminLayout() {
               ) : (
                 TAB_TITLES[adminTab]
               )}
-            </h1>
+            </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -392,12 +401,17 @@ export function AdminLayout() {
                 onChange={(e) => setQuickQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && quickQuery.trim()) {
+                    setPendingCustomerQuery(quickQuery.trim());
                     setAdminTab('customers');
+                    setQuickSearchOpen(false);
+                    setQuickQuery('');
+                  } else if (e.key === 'Escape') {
                     setQuickSearchOpen(false);
                   }
                 }}
-                placeholder="Nhấn Enter để tìm nhanh khách hàng, hoặc chọn công cụ bên cạnh..."
-                className="flex-1 h-8 text-xs focus:outline-none text-[#15241F]"
+                aria-label="Tìm nhanh khách hàng theo tên, SĐT hoặc nhu cầu"
+                placeholder="Gõ tên / SĐT / nhu cầu rồi nhấn Enter để lọc khách hàng..."
+                className="flex-1 h-8 text-xs bg-transparent focus:outline-none text-[#15241F]"
               />
               <button
                 type="button"
@@ -430,7 +444,9 @@ export function AdminLayout() {
               <StaffToolRibbon />
               <CustomersView
                 initialSelectedId={focusedLeadId}
-                onClearInitial={() => setFocusedLeadId(null)}
+                onClearInitial={clearFocusedLead}
+                initialQuery={pendingCustomerQuery}
+                onClearInitialQuery={clearPendingCustomerQuery}
               />
             </div>
           )}

@@ -134,6 +134,7 @@ export interface Appointment {
   id: string;
   time: string;
   customerName: string;
+  customerUid?: string;
   detail: string;
   status: AppointmentStatus;
   subdivision: SubdivisionId | 'Tất cả';

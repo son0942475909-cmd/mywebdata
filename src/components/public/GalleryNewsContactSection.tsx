@@ -8,6 +8,8 @@ import {
   recordLeadSubmissionTimestamp,
 } from '../../utils/clientSecurity';
 import { useSpringTown } from '../../services/store';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
+import { FinancialEstimatorCard } from './FinancialEstimatorCard';
 
 interface GalleryNewsContactSectionProps {
   showGallery: boolean;
@@ -22,6 +24,13 @@ const INTEREST_OPTIONS = [
   'Phân khu C · Đồi & sân golf (trên 200 ha)',
   'Phân khu D · Giáp QL37 (khoảng 52 ha)',
   'Tư vấn pháp lý, tiến độ & lịch tham quan Mỹ Lâm',
+];
+
+const QUICK_NEED_PRESETS = [
+  { label: 'Tin mở bán & bảng giá', value: 'Nhận thông báo mở bán chính thức Vinhomes Mỹ Lâm' },
+  { label: 'Tham quan thực tế', value: 'Đặt lịch tham quan thực tế suối khoáng & dự án Mỹ Lâm' },
+  { label: 'Pháp lý & tiến độ', value: 'Tư vấn pháp lý, quy hoạch & tiến độ Vinhomes Mỹ Lâm' },
+  { label: 'Đầu tư nghỉ dưỡng', value: 'Tư vấn phương án đầu tư & khai thác nghỉ dưỡng Mỹ Lâm' },
 ];
 
 export function GalleryNewsContactSection({
@@ -39,6 +48,7 @@ export function GalleryNewsContactSection({
 
   const [galleryFilter, setGalleryFilter] = useState<'Tất cả' | GalleryPhoto['category']>('Tất cả');
   const [lightboxPhoto, setLightboxPhoto] = useState<GalleryPhoto | null>(null);
+  useModalBehavior(lightboxPhoto !== null, () => setLightboxPhoto(null));
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -49,6 +59,7 @@ export function GalleryNewsContactSection({
   const [submitting, setSubmitting] = useState(false);
   const [submittedLeadName, setSubmittedLeadName] = useState<string | null>(null);
   const formMountedAtRef = useRef<number>(Date.now());
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (selectedInterestPrefill) {
@@ -106,6 +117,12 @@ export function GalleryNewsContactSection({
       setPhone('');
       setHoneypot('');
       setSelectedInterestPrefill('');
+    } catch (err) {
+      setSpamError(
+        err instanceof Error
+          ? err.message
+          : 'Không thể gửi đăng ký lúc này. Vui lòng thử lại hoặc liên hệ trực tiếp Hotline/Zalo.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -167,6 +184,10 @@ export function GalleryNewsContactSection({
                   <img
                     src={photo.src}
                     alt={photo.title}
+                    width={1200}
+                    height={896}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
@@ -268,6 +289,14 @@ export function GalleryNewsContactSection({
                     </a>
                   </div>
                 </div>
+
+                <FinancialEstimatorCard
+                  onApplyToForm={(summary) => {
+                    setInterest(summary);
+                    setSubmittedLeadName(null);
+                    window.setTimeout(() => nameInputRef.current?.focus(), 40);
+                  }}
+                />
               </div>
 
               <div className="lg:col-span-7">
@@ -331,8 +360,10 @@ export function GalleryNewsContactSection({
                             Họ và tên
                           </label>
                           <input
+                            ref={nameInputRef}
                             id="lead-fullname"
                             type="text"
+                            autoComplete="name"
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             placeholder="Nguyễn Văn A"
@@ -354,6 +385,8 @@ export function GalleryNewsContactSection({
                           <input
                             id="lead-phone"
                             type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             placeholder="0900 000 000"
@@ -366,31 +399,53 @@ export function GalleryNewsContactSection({
                         </div>
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="lead-interest"
-                          className="block text-xs font-semibold text-[#33413B] mb-1.5"
-                        >
-                          Quan tâm phân khu / loại sản phẩm
-                        </label>
-                        <input
-                          id="lead-interest"
-                          list="interest-suggestions"
-                          type="text"
-                          value={interest}
-                          onChange={(e) => setInterest(e.target.value)}
-                          placeholder="Chọn hoặc nhập phân khu / mã căn quan tâm"
-                          maxLength={160}
-                          className="w-full h-11 px-3.5 text-sm bg-[#FAFBF9] border border-[#D4DCD7] rounded-lg focus:outline-none focus:border-[#0F5143]"
-                        />
-                        <datalist id="interest-suggestions">
-                          {INTEREST_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt} />
-                          ))}
-                        </datalist>
-                        {formErrors.interest && (
-                          <p className="text-xs text-[#B91C1C] mt-1">{formErrors.interest}</p>
-                        )}
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Chọn nhanh nhu cầu tư vấn">
+                          {QUICK_NEED_PRESETS.map((preset) => {
+                            const active = interest === preset.value;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setInterest(preset.value)}
+                                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                                    : 'bg-[#F4EFEA] text-[#33413B] border-[#E0D8CE] hover:bg-[#EAE2D9]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="lead-interest"
+                            className="block text-xs font-semibold text-[#33413B] mb-1.5"
+                          >
+                            Quan tâm phân khu / loại sản phẩm
+                          </label>
+                          <input
+                            id="lead-interest"
+                            list="interest-suggestions"
+                            type="text"
+                            value={interest}
+                            onChange={(e) => setInterest(e.target.value)}
+                            placeholder="Chọn hoặc nhập phân khu / mã căn quan tâm"
+                            maxLength={160}
+                            className="w-full h-11 px-3.5 text-sm bg-[#FAFBF9] border border-[#D4DCD7] rounded-lg focus:outline-none focus:border-[#0F5143]"
+                          />
+                          <datalist id="interest-suggestions">
+                            {INTEREST_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt} />
+                            ))}
+                          </datalist>
+                          {formErrors.interest && (
+                            <p className="text-xs text-[#B91C1C] mt-1">{formErrors.interest}</p>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

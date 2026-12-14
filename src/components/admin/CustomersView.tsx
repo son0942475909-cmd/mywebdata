@@ -16,11 +16,16 @@ const ASSIGNEES = ['Chưa giao', 'Nhân viên 1', 'Nhân viên 2', 'Nhân viên 
 interface CustomersViewProps {
   initialSelectedId: string | null;
   onClearInitial: () => void;
+  /** Query typed in the Admin top-bar quick search; applied once then cleared. */
+  initialQuery?: string | null;
+  onClearInitialQuery?: () => void;
 }
 
 export function CustomersView({
   initialSelectedId,
   onClearInitial,
+  initialQuery = null,
+  onClearInitialQuery,
 }: CustomersViewProps) {
   const { leads, updateLead, addLeadNote } = useSpringTown();
 
@@ -39,6 +44,14 @@ export function CustomersView({
       onClearInitial();
     }
   }, [initialSelectedId, onClearInitial]);
+
+  useEffect(() => {
+    if (initialQuery && initialQuery.trim()) {
+      setSearchQuery(initialQuery.trim());
+      setStatusFilter('ALL');
+      onClearInitialQuery?.();
+    }
+  }, [initialQuery, onClearInitialQuery]);
 
   const filteredLeads = useMemo(
     () => filterLeads(leads, { status: statusFilter, query: searchQuery }),

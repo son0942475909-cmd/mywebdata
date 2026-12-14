@@ -7,6 +7,7 @@ import {
   resolvePortalViewForRole,
 } from '../../utils/realEstateLogic';
 import { useSpringTown } from '../../services/store';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 import { HeroSection } from './HeroSection';
 import { OverviewLocationSection } from './OverviewLocationSection';
 import { SubdivisionsProductsSection } from './SubdivisionsProductsSection';
@@ -16,6 +17,7 @@ import { GalleryNewsContactSection } from './GalleryNewsContactSection';
 export function PublicSite() {
   const { siteConfig, navigate, setSelectedInterestPrefill, activeRole } = useSpringTown();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useModalBehavior(mobileMenuOpen, () => setMobileMenuOpen(false), { lockScroll: false });
 
   const visibleSections = getVisibleOrderedSections(siteConfig);
   const showHeader = visibleSections.includes('header');

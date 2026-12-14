@@ -129,6 +129,10 @@ export function OverviewLocationSection({
               <img
                 src={PROJECT_IMAGES.forestOnsen}
                 alt="Biệt thự khoáng nóng tự nhiên ẩn mình giữa rừng Mỹ Lâm"
+                width={1200}
+                height={896}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Building2,
@@ -1144,12 +1144,62 @@ export function StaffAccountView() {
   } = useSpringTown();
 
   const [subTab, setSubTab] = useState<'profile' | 'security' | 'notifications' | 'app'>('security');
-  const [birthday, setBirthday] = useState('1996-05-15');
+  // Personal/financial fields are kept in memory only (never written to localStorage —
+  // see BAO-MAT.md). No fake pre-filled values.
+  const [birthday, setBirthday] = useState('');
   const [birthdaySaved, setBirthdaySaved] = useState(false);
-  const [commissionBank, setCommissionBank] = useState('Vietcombank · CN Tuyên Quang');
+  const [commissionBank, setCommissionBank] = useState('');
   const [commissionSaved, setCommissionSaved] = useState(false);
-  const [permNoti, setPermNoti] = useState(true);
+  // Device permissions reflect the real browser permission state.
+  const [permNoti, setPermNoti] = useState<boolean>(
+    () => typeof Notification !== 'undefined' && Notification.permission === 'granted',
+  );
   const [permCamera, setPermCamera] = useState(false);
+  const [permMsg, setPermMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const query = navigator.permissions?.query?.bind(navigator.permissions);
+    if (!query) return;
+    query({ name: 'camera' as PermissionName })
+      .then((status) => {
+        if (!cancelled) setPermCamera(status.state === 'granted');
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const requestNotificationPermission = async () => {
+    if (typeof Notification === 'undefined') {
+      setPermMsg('Trình duyệt này không hỗ trợ thông báo đẩy.');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      setPermMsg('Thông báo đang bị chặn — mở cài đặt trang của trình duyệt để cho phép lại.');
+      return;
+    }
+    const result = await Notification.requestPermission();
+    setPermNoti(result === 'granted');
+    setPermMsg(result === 'granted' ? 'Đã bật thông báo trên thiết bị này.' : 'Chưa cấp quyền thông báo.');
+  };
+
+  const requestCameraPermission = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setPermMsg('Thiết bị/trình duyệt này không hỗ trợ camera.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setPermCamera(true);
+      setPermMsg('Đã cấp quyền camera.');
+    } catch {
+      setPermCamera(false);
+      setPermMsg('Chưa cấp quyền camera (bị từ chối hoặc không có thiết bị).');
+    }
+  };
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   const displayName = currentProfile?.displayName || user?.displayName || 'Quản lý dự án';
@@ -1238,6 +1288,8 @@ export function StaffAccountView() {
           <input
             type="text"
             aria-label="Thông tin tài khoản nhận hoa hồng"
+            placeholder="Ngân hàng · Chi nhánh · Số tài khoản"
+            autoComplete="off"
             value={commissionBank}
             onChange={(e) => {
               setCommissionBank(e.target.value);
@@ -1247,10 +1299,10 @@ export function StaffAccountView() {
           />
           <button
             type="button"
-            onClick={() => setCommissionSaved(true)}
+            onClick={() => setCommissionSaved(commissionBank.trim().length > 0)}
             className="h-10 px-5 text-xs font-semibold text-white bg-[#0E5B45] hover:bg-[#0A4937] rounded-xl cursor-pointer shrink-0"
           >
-            {commissionSaved ? 'Đã lưu' : 'Lưu hồ sơ'}
+            {commissionSaved ? 'Đã ghi nhận (phiên này)' : 'Lưu hồ sơ'}
           </button>
         </div>
       </div>
@@ -1294,14 +1346,14 @@ export function StaffAccountView() {
               desc: 'Báo khách mới, lịch hẹn, tin nhắn ngay khi có cập nhật',
               icon: Bell,
               enabled: permNoti,
-              toggle: () => setPermNoti((v) => !v),
+              toggle: () => void requestNotificationPermission(),
             },
             {
               label: 'Camera',
               desc: 'Chụp ảnh dự án, hoạt động, biên lai cọc gửi đối chiếu',
               icon: Camera,
               enabled: permCamera,
-              toggle: () => setPermCamera((v) => !v),
+              toggle: () => void requestCameraPermission(),
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -1319,6 +1371,7 @@ export function StaffAccountView() {
                 <button
                   type="button"
                   onClick={item.toggle}
+                  disabled={item.enabled}
                   className={`h-8 px-3.5 text-xs font-semibold rounded-lg cursor-pointer shrink-0 ${
                     item.enabled
                       ? 'bg-[#EDF5F1] text-[#0E5B45]'
@@ -1355,6 +1408,12 @@ export function StaffAccountView() {
         </div>
       </div>
 
+      {permMsg && (
+        <p className="text-xs text-[#0E5B45] -mt-2" role="status">
+          {permMsg}
+        </p>
+      )}
+
       {/* Ngày sinh */}
       <div className="bg-white border border-[#E7E1CF] rounded-2xl p-5 space-y-3 shadow-[0_1px_2px_rgba(18,32,28,0.04)]">
         <p className="text-sm font-bold text-[#15241F]">Ngày sinh</p>
@@ -1371,10 +1430,10 @@ export function StaffAccountView() {
           />
           <button
             type="button"
-            onClick={() => setBirthdaySaved(true)}
+            onClick={() => setBirthdaySaved(birthday.length > 0)}
             className="h-10 px-5 text-xs font-semibold text-white bg-[#0E5B45] hover:bg-[#0A4937] rounded-xl cursor-pointer"
           >
-            {birthdaySaved ? 'Đã lưu' : 'Lưu'}
+            {birthdaySaved ? 'Đã ghi nhận' : 'Lưu'}
           </button>
         </div>
       </div>

@@ -237,6 +237,27 @@ export class AlertManager {
     return this.dispatch('test_alert', 'info', message, now);
   }
 
+  public async sendLeadNotification(lead: {
+    fullName: string;
+    phone: string;
+    interest: string;
+    source: string;
+  }): Promise<void> {
+    const status = this.getChannelStatus();
+    if (!status.telegramConfigured && !status.webhookConfigured) {
+      return;
+    }
+    const clean = (val: string, max: number) => val.replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+    const message = [
+      '🔔 [KHÁCH MỚI ĐĂNG KÝ] Vinhomes Mỹ Lâm',
+      `• Khách hàng: ${clean(lead.fullName, 100)}`,
+      `• Điện thoại: ${clean(lead.phone, 20)}`,
+      `• Quan tâm: ${clean(lead.interest, 160)}`,
+      `• Nguồn: ${clean(lead.source || 'Web dự án', 60)}`,
+    ].join('\n');
+    await this.dispatch('test_alert', 'info', message, this.now());
+  }
+
   private async dispatch(
     type: AlertEventType,
     severity: AlertSeverity,

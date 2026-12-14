@@ -198,12 +198,15 @@ export function PartnerPortal() {
     [sortedProjects, projectQuery, projectRegion],
   );
 
-  const partnerUid = currentProfile?.uid || 'partner-demo-1';
+  const isDemoPartner = Boolean(currentProfile?.isDemo);
+  const partnerUid = currentProfile?.uid || (isDemoPartner ? 'partner-demo-1' : '');
   const myReferrals = useMemo(() => {
     return partnerReferrals.filter(
-      (r) => r.partnerUid === partnerUid || r.partnerUid === 'partner-demo-1',
+      (r) =>
+        (partnerUid.length > 0 && r.partnerUid === partnerUid) ||
+        (isDemoPartner && r.partnerUid === 'partner-demo-1'),
     );
-  }, [partnerReferrals, partnerUid]);
+  }, [partnerReferrals, partnerUid, isDemoPartner]);
 
   const myListings = useMemo(() => {
     return listings.filter(

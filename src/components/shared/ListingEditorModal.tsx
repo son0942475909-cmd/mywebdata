@@ -9,6 +9,7 @@ import type {
   UserRole,
 } from '../../types/realEstate';
 import { validateListingInput } from '../../utils/realEstateLogic';
+import { useModalBehavior } from '../../hooks/useModalBehavior';
 
 interface ListingEditorModalProps {
   isOpen: boolean;
@@ -44,6 +45,8 @@ export function ListingEditorModal({
   const [bedrooms, setBedrooms] = useState(4);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  useModalBehavior(isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) return;

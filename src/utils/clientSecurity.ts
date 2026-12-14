@@ -38,42 +38,20 @@ export function getIdleLogoutMs(env: ClientSecurityEnv = readViteEnv()): number 
   return getIdleLogoutMinutes(env) * 60_000;
 }
 
-export function shouldBlockDevtools(env: ClientSecurityEnv = readViteEnv()): boolean {
+export function shouldBlockDevtools(
+  env: ClientSecurityEnv = readViteEnv(),
+  isInternalView = true,
+): boolean {
+  if (!isInternalView) return false;
   return env.PROD === true && env.VITE_BLOCK_DEVTOOLS !== '0';
 }
 
-export function shouldBlockScreenshot(env: ClientSecurityEnv = readViteEnv()): boolean {
-  return env.PROD === true && env.VITE_BLOCK_SCREENSHOT !== '0';
-}
-
-export function installProductionDevtoolsGuard(
+export function shouldBlockScreenshot(
   env: ClientSecurityEnv = readViteEnv(),
-): () => void {
-  if (typeof window === 'undefined' || !shouldBlockDevtools(env)) {
-    return () => {};
-  }
-
-  const onContextMenu = (e: MouseEvent) => {
-    e.preventDefault();
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const key = e.key.toUpperCase();
-    const isF12 = key === 'F12';
-    const isInspect = (e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'I' || key === 'J' || key === 'C');
-    const isViewSource = (e.ctrlKey || e.metaKey) && key === 'U';
-    if (isF12 || isInspect || isViewSource) {
-      e.preventDefault();
-    }
-  };
-
-  window.addEventListener('contextmenu', onContextMenu);
-  window.addEventListener('keydown', onKeyDown);
-
-  return () => {
-    window.removeEventListener('contextmenu', onContextMenu);
-    window.removeEventListener('keydown', onKeyDown);
-  };
+  isInternalView = true,
+): boolean {
+  if (!isInternalView) return false;
+  return env.PROD === true && env.VITE_BLOCK_SCREENSHOT !== '0';
 }
 
 export interface LeadSpamEvaluation {
