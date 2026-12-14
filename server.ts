@@ -17,8 +17,8 @@ import {
   createSecurityControllerFromEnv,
   normalizeClientIp,
 } from './server/firewall.ts';
+import compression from 'compression';
 import { PublicLeadVault, type LeadSubmissionInput } from './server/leadsBackup.ts';
-import { createCompressionMiddleware } from './server/compression.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,8 +66,8 @@ async function startServer() {
   // Layer 5: Security headers & CSP
   app.use(security.headersMiddleware());
 
-  // HTTP response compression (Brotli / Gzip via node:zlib)
-  app.use(createCompressionMiddleware());
+  // HTTP response compression (standard Express compression middleware)
+  app.use(compression({ threshold: 1024 }));
 
   // Body parsing (accepts both JSON API payloads and browser CSP reports)
   app.use(

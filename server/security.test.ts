@@ -625,17 +625,72 @@ test('14. Firewall exempts safe static assets from rate-limit exhaustion and Pub
 
 
 
-test('Test 15: HTTP compression selects Brotli/Gzip and skips already-compressed media', async () => {
-  const { isCompressibleContentType, selectContentEncoding } = await import('./compression.ts');
-  assert.equal(selectContentEncoding('gzip, deflate, br'), 'br');
-  assert.equal(selectContentEncoding('gzip, deflate'), 'gzip');
-  assert.equal(selectContentEncoding(undefined), null);
-  assert.equal(isCompressibleContentType('text/html; charset=utf-8'), true);
-  assert.equal(isCompressibleContentType('application/javascript; charset=utf-8'), true);
-  assert.equal(isCompressibleContentType('application/json'), true);
-  assert.equal(isCompressibleContentType('image/svg+xml'), true);
-  assert.equal(isCompressibleContentType('image/webp'), false);
-  assert.equal(isCompressibleContentType('image/jpeg'), false);
+test('Test 15: Standard compression middleware compresses >=1KB text, respects HEAD and no-transform', async () => {
+  const { default: compression } = await import('compression');
+  const { default: express } = await import('express');
+  const zlib = await import('node:zlib');
+
+  const app = express();
+  app.use(compression({ threshold: 1024 }));
+  app.get('/big', (_req, res) => {
+    res.type('text/plain').send('Vinhomes My Lam '.repeat(200));
+  });
+  app.get('/no-transform', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-transform');
+    res.type('text/plain').send('Vinhomes My Lam '.repeat(200));
+  });
+
+  const srv = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const addr = srv.address();
+    assert.ok(addr && typeof addr === 'object');
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    // GET /big with Accept-Encoding: gzip must be gzip-compressed and decompress cleanly
+    const http = await import('node:http');
+    const getRaw = (pathStr: string, method = 'GET') =>
+      new Promise<{ status: number; headers: import('node:http').IncomingHttpHeaders; body: Buffer }>(
+        (resolve, reject) => {
+          const req = http.request(
+            `${base}${pathStr}`,
+            { method, headers: { 'Accept-Encoding': 'gzip' } },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on('data', (c: Buffer) => chunks.push(c));
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode ?? 0,
+                  headers: res.headers,
+                  body: Buffer.concat(chunks),
+                }),
+              );
+            },
+          );
+          req.on('error', reject);
+          req.end();
+        },
+      );
+
+    const bigRes = await getRaw('/big', 'GET');
+    assert.equal(bigRes.status, 200);
+    assert.equal(bigRes.headers['content-encoding'], 'gzip');
+    const decoded = zlib.gunzipSync(bigRes.body).toString('utf-8');
+    assert.equal(decoded, 'Vinhomes My Lam '.repeat(200));
+
+    // HEAD /big must return empty body
+    const headRes = await getRaw('/big', 'HEAD');
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.body.length, 0);
+
+    // Cache-Control: no-transform must skip compression
+    const ntRes = await getRaw('/no-transform', 'GET');
+    assert.equal(ntRes.status, 200);
+    assert.equal(ntRes.headers['content-encoding'], undefined);
+  } finally {
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
 });
 
 test('Test 16: PublicLeadVault generates server UUIDs, never overwrites duplicate client ids, and rotates JSONL logs', () => {
