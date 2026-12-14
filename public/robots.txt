@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /du-an
+Disallow: /quan-tri
+Disallow: /khach-hang
+Disallow: /doi-tac
+Disallow: /dang-nhap
+Disallow: /api/
+
+Sitemap: /sitemap.xml
