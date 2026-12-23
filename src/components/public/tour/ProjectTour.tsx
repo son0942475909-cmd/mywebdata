@@ -16,9 +16,9 @@ import {
 } from 'lucide-react';
 import { HEADLINE_METRICS, SUBDIVISIONS } from '../../../data/projectData';
 import { useModalBehavior } from '../../../hooks/useModalBehavior';
-import { KuulaViewer } from './KuulaViewer';
+import { KuulaButton, KuulaViewer } from './KuulaViewer';
 import { SceneCamera } from './SceneCamera';
-import { breadcrumbs, destinations, overview, stops, type Stop } from './itinerary';
+import { breadcrumbs, destinations, gate, overview, stops, type Stop } from './itinerary';
 import { useTour } from './useTour';
 import './tour.css';
 
@@ -34,6 +34,9 @@ export function ProjectTour({ showAmenities, showZones, onInquiry }: ProjectTour
     image,
     scene,
     finishTransition,
+    viewing,
+    openViewer,
+    closeViewer,
     zoom,
     setZoom,
     loading,
@@ -195,14 +198,12 @@ export function ProjectTour({ showAmenities, showZones, onInquiry }: ProjectTour
               </div>
             )}
           </dl>
-          <KuulaViewer />
+          <KuulaButton onOpen={openViewer} />
           {showAmenities ? (
             <button
               type="button"
               className="tour-walk"
-              onClick={() =>
-                go(choices[0], stage.current?.querySelector('.tour-beacon') ?? undefined)
-              }
+              onClick={() => go(gate, stage.current?.querySelector('.tour-beacon') ?? undefined)}
             >
               Khám phá tiện ích <ArrowRight size={17} aria-hidden="true" />
             </button>
@@ -252,7 +253,7 @@ export function ProjectTour({ showAmenities, showZones, onInquiry }: ProjectTour
           </span>
         </div>
         <div className="tour-controls">
-          {stop !== overview && <KuulaViewer compact />}
+          {stop !== overview && <KuulaButton compact onOpen={openViewer} />}
           {showAmenities && (
             <button
               type="button"
@@ -287,6 +288,10 @@ export function ProjectTour({ showAmenities, showZones, onInquiry }: ProjectTour
           )}
         </div>
       </div>
+
+      {viewing && (
+        <KuulaViewer onClose={closeViewer} onExplore={showAmenities ? () => go(gate) : undefined} />
+      )}
 
       <dialog
         className="tour-directory"

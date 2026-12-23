@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { breadcrumbs, findStop, overview, stopLink, type Stop } from './itinerary';
+import { breadcrumbs, findStop, overview, stopLink, tour360Link, type Stop } from './itinerary';
 
 interface Scene {
   stop: Stop;
@@ -18,6 +18,7 @@ export function useTour(enabled: boolean) {
   const [scene, setScene] = useState<Scene>(() => ({
     stop: enabled ? findStop(window.location.hash) : overview,
   }));
+  const [viewing, setViewing] = useState(window.location.hash === tour360Link);
   const [zoom, setZoom] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState(false);
@@ -66,6 +67,8 @@ export function useTour(enabled: boolean) {
       const focus = origin.current;
       origin.current = center;
       setLoading(false);
+      setViewing(hash === tour360Link);
+      if (hash === tour360Link) return;
       if (!isVisit && enabled && hash && hash !== '#top' && hash !== '#tham-quan') return;
 
       if (isVisit) {
@@ -137,6 +140,14 @@ export function useTour(enabled: boolean) {
     window.location.hash = stopLink(next);
   }
 
+  function closeViewer() {
+    setViewing(false);
+    // A shared 360° link must not reopen the viewer after closing and refreshing.
+    if (window.location.hash === tour360Link) {
+      history.replaceState(history.state, '', stopLink(scene.stop));
+    }
+  }
+
   function finishTransition() {
     setScene((current) => (current.previous ? { stop: current.stop } : current));
   }
@@ -156,5 +167,8 @@ export function useTour(enabled: boolean) {
     exitFullscreen,
     notice,
     finishTransition,
+    viewing,
+    openViewer: () => setViewing(true),
+    closeViewer,
   };
 }

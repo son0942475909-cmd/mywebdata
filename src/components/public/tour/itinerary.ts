@@ -129,6 +129,8 @@ export const stops: Stop[] = [
 ];
 
 export const overview = stops[0];
+export const gate = stops.find((stop) => stop.id === 'cong-vao')!;
+export const tour360Link = '#tham-quan/360';
 export const destinations = (stop: Stop) =>
   stops.filter((candidate) => candidate.parent === stop.id);
 export const stopLink = (stop: Stop) => '#tham-quan/' + stop.id;

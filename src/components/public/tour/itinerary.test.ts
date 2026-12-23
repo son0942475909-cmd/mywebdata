@@ -3,7 +3,15 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { MY_LAM_AMENITIES } from '../../../data/myLamFacts';
 import { resolveRouteFromLocation } from '../../../services/routing';
-import { breadcrumbs, destinations, findStop, overview, stopLink, stops } from './itinerary';
+import {
+  breadcrumbs,
+  destinations,
+  findStop,
+  overview,
+  stopLink,
+  stops,
+  tour360Link,
+} from './itinerary';
 
 test('Every amenity has one visit reachable from the gate and a path back to the overview', () => {
   const [gate] = destinations(overview);
@@ -47,4 +55,12 @@ test('Shared Seiko Onsen links preserve the route through the resort', () => {
     ['toan-canh', 'cong-vao', 'vinpearl', 'seiko-onsen'],
   );
   assert.equal(onsen.amenity?.id, 'am-4');
+});
+
+test('The direct 360° entry stays on the public project page and is separate from the illustrations', () => {
+  assert.equal(resolveRouteFromLocation('/', tour360Link).view, 'public');
+  assert.equal(
+    stops.some((stop) => stopLink(stop) === tour360Link),
+    false,
+  );
 });
