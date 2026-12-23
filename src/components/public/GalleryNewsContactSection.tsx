@@ -82,6 +82,8 @@ export function GalleryNewsContactSection({
     const validation = validateLeadInput({ fullName, phone, interest });
     if (!validation.valid) {
       setFormErrors(validation.errors);
+      const field = validation.errors.fullName ? 'fullname' : validation.errors.phone ? 'phone' : 'interest';
+      document.getElementById(`lead-${field}`)?.focus();
       return;
     }
 
@@ -362,6 +364,8 @@ export function GalleryNewsContactSection({
                           <input
                             ref={nameInputRef}
                             id="lead-fullname"
+                            aria-invalid={Boolean(formErrors.fullName)}
+                            aria-describedby={formErrors.fullName ? 'lead-fullname-error' : undefined}
                             type="text"
                             autoComplete="name"
                             value={fullName}
@@ -371,7 +375,7 @@ export function GalleryNewsContactSection({
                             className="w-full h-11 px-3.5 text-sm bg-[#FAFBF9] border border-[#D4DCD7] rounded-lg focus:outline-none focus:border-[#0F5143]"
                           />
                           {formErrors.fullName && (
-                            <p className="text-xs text-[#B91C1C] mt-1">{formErrors.fullName}</p>
+                            <p id="lead-fullname-error" role="alert" className="text-xs text-[#B91C1C] mt-1">{formErrors.fullName}</p>
                           )}
                         </div>
 
@@ -384,6 +388,8 @@ export function GalleryNewsContactSection({
                           </label>
                           <input
                             id="lead-phone"
+                            aria-invalid={Boolean(formErrors.phone)}
+                            aria-describedby={formErrors.phone ? 'lead-phone-error' : undefined}
                             type="tel"
                             inputMode="tel"
                             autoComplete="tel"
@@ -394,7 +400,7 @@ export function GalleryNewsContactSection({
                             className="w-full h-11 px-3.5 text-sm font-mono-tabular bg-[#FAFBF9] border border-[#D4DCD7] rounded-lg focus:outline-none focus:border-[#0F5143]"
                           />
                           {formErrors.phone && (
-                            <p className="text-xs text-[#B91C1C] mt-1">{formErrors.phone}</p>
+                            <p id="lead-phone-error" role="alert" className="text-xs text-[#B91C1C] mt-1">{formErrors.phone}</p>
                           )}
                         </div>
                       </div>
@@ -429,6 +435,8 @@ export function GalleryNewsContactSection({
                           </label>
                           <input
                             id="lead-interest"
+                            aria-invalid={Boolean(formErrors.interest)}
+                            aria-describedby={formErrors.interest ? 'lead-interest-error' : undefined}
                             list="interest-suggestions"
                             type="text"
                             value={interest}
@@ -443,7 +451,7 @@ export function GalleryNewsContactSection({
                             ))}
                           </datalist>
                           {formErrors.interest && (
-                            <p className="text-xs text-[#B91C1C] mt-1">{formErrors.interest}</p>
+                            <p id="lead-interest-error" role="alert" className="text-xs text-[#B91C1C] mt-1">{formErrors.interest}</p>
                           )}
                         </div>
                       </div>

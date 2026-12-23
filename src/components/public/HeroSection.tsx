@@ -35,17 +35,17 @@ export function HeroSection({
   return (
     <div id="top" className="bg-[#F4EFEA]">
       {showHero && (
-        <section className="max-w-7xl mx-auto px-6 lg:px-10 pt-10 pb-12 lg:pt-14 lg:pb-16">
+        <section className="resort-hero max-w-7xl mx-auto px-6 lg:px-10 pt-10 pb-12 lg:pt-14 lg:pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
             {/* Editorial Copy Column */}
             <div className="lg:col-span-5 flex flex-col justify-between py-2">
               <div className="space-y-6">
-                <p className="text-xs font-semibold tracking-[0.14em] text-[#8B6234]">
+                <p className="text-xs font-semibold tracking-[0.12em] uppercase text-[#795625] leading-relaxed">
                   Đô thị nghỉ dưỡng khoáng nóng · Tuyên Quang
                 </p>
 
-                <h1 className="font-display text-[clamp(2.75rem,4.6vw,4.25rem)] font-semibold leading-[1.04] tracking-[-0.02em] text-[#12201C] text-balance">
-                  Vinhomes Mỹ Lâm
+                <h1 className="text-[clamp(2.8rem,5.6vw,5.25rem)] leading-[1.06] tracking-[-0.035em] text-[#073f36]">
+                  Vinhomes <em className="block text-[#896432]">Mỹ Lâm</em>
                 </h1>
 
                 <p className="text-base lg:text-[17px] leading-[1.68] text-[#45544E] max-w-md">
@@ -71,14 +71,14 @@ export function HeroSection({
                 </div>
               </div>
 
-              <div className="pt-6 lg:pt-8 mt-6 lg:mt-8 border-t border-[#E4E8E5] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs text-[#5B6B64]">
+              <div className="pt-6 lg:pt-8 mt-6 lg:mt-8 border-t border-[#C8AB78] flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs text-[#5B6B64]">
                 <span>Phường Mỹ Lâm & xã Nhữ Khê</span>
                 <span className="font-mono-tabular">67–69°C khoáng nóng tự nhiên</span>
               </div>
             </div>
 
             {/* Architectural Hero Visual */}
-            <div className="lg:col-span-7 relative rounded-2xl overflow-hidden bg-[#192823] min-h-[340px] lg:min-h-[480px]">
+            <div className="lg:col-span-7 relative rounded-t-[5rem] lg:rounded-t-[9rem] rounded-b-2xl shadow-xl overflow-hidden bg-[#192823] min-h-[340px] lg:min-h-[480px]">
               <img
                 src={PROJECT_IMAGES.heroHotel}
                 alt="Khách sạn nghỉ dưỡng khoáng nóng Vinhomes Mỹ Lâm ban ngày"
@@ -87,7 +87,7 @@ export function HeroSection({
                 fetchPriority="high"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="w-full h-full lg:h-full object-cover object-center"
+                className="absolute inset-0 w-full h-full object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#0D1915]/75 via-[#0D1915]/15 to-transparent pointer-events-none" />
               <div className="absolute bottom-5 left-5 right-5 flex flex-wrap items-end justify-between gap-3 text-white">

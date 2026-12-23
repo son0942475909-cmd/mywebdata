@@ -160,7 +160,7 @@ export function PublicSite() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4EFEA] text-[#17221E] overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-[#F4EFEA] text-[#17221E] overflow-x-clip pb-24 sm:pb-0">
       {/* Strict 3-Zone Top Bar Contract — zero overflow across 768–1279px */}
       {showHeader && (
         <header className="sticky top-0 z-40 bg-[#F4EFEA]/95 backdrop-blur border-b border-[#E0D8CE]">
@@ -406,12 +406,17 @@ export function PublicSite() {
         </div>
       </footer>
 
-      {/* Two Compact Floating Action Buttons Bottom-Right (Zalo + Call) */}
+      {/* Mobile contact bar and desktop shortcuts */}
       <div
-        className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2.5"
-        aria-label="Liên hệ nhanh Zalo và điện thoại"
+        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-center gap-2 bg-white border-t border-[#DFD7CC] p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:flex-col sm:items-end sm:p-0 sm:border-0 sm:bg-transparent"
+        aria-label="Liên hệ nhanh"
         data-testid="floating-contact-actions"
       >
+        {visibleSections.includes('contact') && !mobileMenuOpen && (
+          <a href="#dang-ky" className="sm:hidden flex-1 text-center py-3 rounded-full bg-[#F2DEB9] text-[#143C32] font-semibold text-sm">
+            Nhận tư vấn
+          </a>
+        )}
         <a
           href={`https://zalo.me/${hotlineDigits}`}
           target="_blank"
