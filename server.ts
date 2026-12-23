@@ -19,6 +19,7 @@ import {
 } from './server/firewall.ts';
 import compression from 'compression';
 import { PublicLeadVault, type LeadSubmissionInput } from './server/leadsBackup.ts';
+import { isKnownAppPath } from './src/services/routing.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -416,7 +417,19 @@ async function startServer() {
         },
       }),
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      // Địa chỉ sai (không phải "/" hay màn hình có thật như /du-an, /dang-nhap...):
+      // trả trang "Không tìm thấy" (dist/404.html) với mã 404 thật, thay vì trả trang chủ.
+      if (!isKnownAppPath(req.path)) {
+        res.status(404);
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(path.join(distDir, '404.html'), (err) => {
+          if (err && !res.headersSent) {
+            res.type('text/plain; charset=utf-8').send('404 - Không tìm thấy trang');
+          }
+        });
+        return;
+      }
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
