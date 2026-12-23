@@ -10,6 +10,7 @@ import {
   Minimize,
   Plus,
   Route,
+  ScanLine,
   X,
   ZoomIn,
   ZoomOut,
@@ -154,15 +155,21 @@ export function ProjectTour({ showAmenities, showZones, onInquiry }: ProjectTour
               key={choice.id}
               className="tour-pin"
               type="button"
-              onClick={(event) =>
-                go(choice, event.currentTarget.querySelector('.tour-beacon') ?? undefined)
-              }
+              aria-haspopup={choice === gate ? 'dialog' : undefined}
+              onClick={(event) => {
+                if (choice === gate) openViewer();
+                else go(choice, event.currentTarget.querySelector('.tour-beacon') ?? undefined);
+              }}
             >
               <span className="tour-beacon">
-                <Plus size={17} strokeWidth={2} aria-hidden="true" />
+                {choice === gate ? (
+                  <ScanLine size={18} aria-hidden="true" />
+                ) : (
+                  <Plus size={17} strokeWidth={2} aria-hidden="true" />
+                )}
               </span>
               <span className="tour-label">
-                {choice.label}
+                {choice === gate ? 'Lối vào 360°' : choice.label}
                 <ArrowUpRight size={14} aria-hidden="true" />
               </span>
             </button>

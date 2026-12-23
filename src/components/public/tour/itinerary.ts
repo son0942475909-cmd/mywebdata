@@ -44,8 +44,8 @@ export const stops: Stop[] = [
   {
     id: 'cong-vao',
     parent: 'toan-canh',
-    title: 'Cổng vào Mỹ Lâm',
-    label: 'Cổng vào',
+    title: 'Bên trong Mỹ Lâm',
+    label: 'Nội khu',
     image: PROJECT_IMAGES.lakeVilla,
     alt: 'Lối đi giữa khu nhà ven hồ và mặt nước',
     focus: 47,
