@@ -1,26 +1,31 @@
-import React, { useState } from 'react';
-import { Menu, MessageCircle, PhoneCall, X } from 'lucide-react';
-import type { SiteSectionKey } from '../../types/realEstate';
+import { useState } from 'react';
+import { MessageCircle, PhoneCall } from 'lucide-react';
+import type { SiteSectionKey, SubdivisionId } from '../../types/realEstate';
 import {
   getRoleLabel,
   getVisibleOrderedSections,
   resolvePortalViewForRole,
 } from '../../utils/realEstateLogic';
 import { useSpringTown } from '../../services/store';
-import { useModalBehavior } from '../../hooks/useModalBehavior';
-import { HeroSection } from './HeroSection';
+import { ProjectHeader, projectLinks } from './ProjectHeader';
+import './project.css';
+import { HeroSection, HeadlineMetrics } from './HeroSection';
 import { OverviewLocationSection } from './OverviewLocationSection';
 import { SubdivisionsProductsSection } from './SubdivisionsProductsSection';
 import { MyLamInfoSections } from './MyLamInfoSections';
 import { GalleryNewsContactSection } from './GalleryNewsContactSection';
 
 export function PublicSite() {
-  const { siteConfig, navigate, setSelectedInterestPrefill, activeRole } = useSpringTown();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  useModalBehavior(mobileMenuOpen, () => setMobileMenuOpen(false), { lockScroll: false });
+  const { siteConfig, navigate, setSelectedInterestPrefill, activeRole, news } = useSpringTown();
+  const [inventoryZone, setInventoryZone] = useState<SubdivisionId | 'ALL'>('ALL');
 
-  const visibleSections = getVisibleOrderedSections(siteConfig);
+  const visibleSections = getVisibleOrderedSections(siteConfig).filter(
+    (key) => key !== 'news' || news.some((article) => article.published),
+  );
+  const links = projectLinks(visibleSections);
   const showHeader = visibleSections.includes('header');
+  const showContact = visibleSections.includes('contact');
+  const heroFirst = visibleSections.find((key) => key !== 'header') === 'hero';
 
   const hotlineDisplay =
     siteConfig.hotline && /\d/.test(siteConfig.hotline)
@@ -40,10 +45,11 @@ export function PublicSite() {
 
   const handleSelectInterest = (label: string) => {
     setSelectedInterestPrefill(label);
-    const el = document.getElementById('dang-ky');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    const form = document.getElementById('tu-van');
+    if (!form) return;
+    if (window.location.hash !== '#tu-van') history.pushState(null, '', '#tu-van');
+    form.focus({ preventScroll: true });
+    form.scrollIntoView({ behavior: 'instant', block: 'start' });
   };
 
   const renderSection = (key: SiteSectionKey) => {
@@ -52,43 +58,28 @@ export function PublicSite() {
         return (
           <HeroSection
             key="hero"
-            showHero={true}
-            showMetrics={false}
-            onSelectUnitForInquiry={handleSelectInterest}
+            showAmenities={visibleSections.includes('amenities')}
+            showZones={visibleSections.includes('subdivisions')}
+            onSelectUnitForInquiry={showContact ? handleSelectInterest : undefined}
           />
         );
       case 'metrics':
-        return (
-          <HeroSection
-            key="metrics"
-            showHero={false}
-            showMetrics={true}
-            onSelectUnitForInquiry={handleSelectInterest}
-          />
-        );
+        return <HeadlineMetrics key="metrics" />;
       case 'overview':
-        return (
-          <OverviewLocationSection
-            key="overview"
-            showOverview={true}
-            showLocation={false}
-          />
-        );
+        return <OverviewLocationSection key="overview" showOverview={true} showLocation={false} />;
       case 'location':
-        return (
-          <OverviewLocationSection
-            key="location"
-            showOverview={false}
-            showLocation={true}
-          />
-        );
+        return <OverviewLocationSection key="location" showOverview={false} showLocation={true} />;
       case 'subdivisions':
         return (
           <SubdivisionsProductsSection
             key="subdivisions"
             showSubdivisions={true}
             showProducts={false}
-            onSelectInterest={handleSelectInterest}
+            selectedSubdivision={inventoryZone}
+            setSelectedSubdivision={
+              visibleSections.includes('products') ? setInventoryZone : undefined
+            }
+            onSelectInterest={showContact ? handleSelectInterest : undefined}
           />
         );
       case 'amenities':
@@ -96,18 +87,14 @@ export function PublicSite() {
           <MyLamInfoSections
             key="amenities"
             showAmenities={true}
+            showTour={visibleSections.includes('hero')}
             showLegal={false}
             showFaq={false}
           />
         );
       case 'legal':
         return (
-          <MyLamInfoSections
-            key="legal"
-            showAmenities={false}
-            showLegal={true}
-            showFaq={false}
-          />
+          <MyLamInfoSections key="legal" showAmenities={false} showLegal={true} showFaq={false} />
         );
       case 'products':
         return (
@@ -115,7 +102,9 @@ export function PublicSite() {
             key="products"
             showSubdivisions={false}
             showProducts={true}
-            onSelectInterest={handleSelectInterest}
+            selectedSubdivision={inventoryZone}
+            setSelectedSubdivision={setInventoryZone}
+            onSelectInterest={showContact ? handleSelectInterest : undefined}
           />
         );
       case 'gallery':
@@ -129,12 +118,7 @@ export function PublicSite() {
         );
       case 'faq':
         return (
-          <MyLamInfoSections
-            key="faq"
-            showAmenities={false}
-            showLegal={false}
-            showFaq={true}
-          />
+          <MyLamInfoSections key="faq" showAmenities={false} showLegal={false} showFaq={true} />
         );
       case 'news':
         return (
@@ -160,175 +144,26 @@ export function PublicSite() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4EFEA] text-[#17221E] overflow-x-clip pb-24 sm:pb-0">
-      {/* Strict 3-Zone Top Bar Contract — zero overflow across 768–1279px */}
+    <div
+      id="top"
+      className="ml-project min-h-screen flex flex-col text-[#17221E] overflow-x-clip"
+      data-hero-first={heroFirst}
+      data-header={showHeader}
+    >
       {showHeader && (
-        <header className="sticky top-0 z-40 bg-[#F4EFEA]/95 backdrop-blur border-b border-[#E0D8CE]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-            {/* Zone 1: Single-line brand wordmark */}
-            <a
-              href="#top"
-              className="text-sm sm:text-base font-bold tracking-[0.12em] text-[#12201C] whitespace-nowrap shrink-0"
-            >
-              VINHOMES MỸ LÂM
-            </a>
-
-            {/* Zone 2: Full desktop nav from lg (1024px+); Pháp lý & Hỏi đáp from xl (1280px+) */}
-            <nav
-              aria-label="Điều hướng chính"
-              className="hidden lg:flex items-center gap-4 xl:gap-5 text-[13px] font-medium text-[#45544E]"
-            >
-              <a
-                href="#tong-quan"
-                className="hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Tổng quan
-              </a>
-              <a
-                href="#vi-tri"
-                className="hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Vị trí
-              </a>
-              <a
-                href="#phan-khu"
-                className="hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Phân khu
-              </a>
-              <a
-                href="#tien-ich"
-                className="hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Tiện ích
-              </a>
-              <a
-                href="#phap-ly"
-                className="hidden xl:inline-block hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Pháp lý
-              </a>
-              <a
-                href="#hoi-dap"
-                className="hidden xl:inline-block hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0"
-              >
-                Hỏi đáp
-              </a>
-              <button
-                type="button"
-                onClick={() => navigate('projects')}
-                className="hover:text-[#12201C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Dự án khác
-              </button>
-              <button
-                type="button"
-                onClick={handlePortalShortcut}
-                className="hover:text-[#12201C] text-[#1B4332] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {portalLinkLabel}
-              </button>
-            </nav>
-
-            {/* Zone 3: Clickable Hotline (xl: 1280px+ only) + Primary CTA + Mobile/Tablet menu trigger (<1024px) */}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <a
-                href={`tel:${hotlineDigits}`}
-                data-testid="header-hotline"
-                className="hidden xl:inline-flex items-center gap-1.5 text-xs font-semibold font-mono-tabular text-[#1B4332] hover:underline whitespace-nowrap shrink-0"
-              >
-                <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
-                {hotlineDisplay}
-              </a>
-              <a
-                href="#dang-ky"
-                className="hidden sm:inline-flex items-center px-3.5 py-2 text-xs font-semibold text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
-                style={{ backgroundColor: 'var(--accent-primary)' }}
-              >
-                Nhận tin mở bán
-              </a>
-              <button
-                type="button"
-                aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'}
-                aria-expanded={mobileMenuOpen}
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                className="lg:hidden p-2 rounded-lg text-[#12201C] hover:bg-[#EAE2D9] cursor-pointer"
-              >
-                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
-            </div>
-          </div>
-
-          {mobileMenuOpen && (
-            <nav
-              aria-label="Menu di động"
-              className="lg:hidden border-t border-[#E0D8CE] bg-white px-6 py-4 flex flex-col gap-2.5 text-sm font-medium text-[#2B3A34]"
-            >
-              <a href="#tong-quan" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Tổng quan
-              </a>
-              <a href="#vi-tri" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Vị trí
-              </a>
-              <a href="#phan-khu" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Phân khu
-              </a>
-              <a href="#tien-ich" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Tiện ích
-              </a>
-              <a href="#phap-ly" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Pháp lý & tiến độ
-              </a>
-              <a href="#san-pham" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Bảng hàng mẫu
-              </a>
-              <a href="#hoi-dap" onClick={() => setMobileMenuOpen(false)} className="py-1.5">
-                Hỏi đáp
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('projects');
-                }}
-                className="text-left py-1.5"
-              >
-                Dự án khác (46 dự án)
-              </button>
-              <a
-                href={`tel:${hotlineDigits}`}
-                className="py-1.5 font-mono-tabular font-semibold text-[#1B4332] inline-flex items-center gap-2"
-              >
-                <PhoneCall className="w-4 h-4" aria-hidden="true" />
-                Hotline: {hotlineDisplay}
-              </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  handlePortalShortcut();
-                }}
-                className="text-left py-1.5 text-[#1B4332] font-semibold"
-              >
-                {activeRole ? `Vào cổng ${portalLinkLabel}` : 'Đăng nhập tài khoản'}
-              </button>
-              <a
-                href="#dang-ky"
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-1 inline-flex items-center justify-center px-4 py-2.5 text-sm font-semibold text-white rounded-lg"
-                style={{ backgroundColor: 'var(--accent-primary)' }}
-              >
-                Nhận tin mở bán
-              </a>
-            </nav>
-          )}
-        </header>
+        <ProjectHeader
+          links={links}
+          overlay={heroFirst}
+          hotline={hotlineDisplay}
+          digits={hotlineDigits}
+          account={portalLinkLabel}
+          onAccount={handlePortalShortcut}
+          onProjects={() => navigate('projects')}
+        />
       )}
 
       <main className="flex-1">
-        {visibleSections
-          .filter((key) => key !== 'header')
-          .map((key) => renderSection(key))}
+        {visibleSections.filter((key) => key !== 'header').map((key) => renderSection(key))}
       </main>
 
       {/* Quiet Editorial Footer */}
@@ -361,24 +196,13 @@ export function PublicSite() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#45544E]">
-              <a href="#tong-quan" className="hover:text-[#12201C]">
-                Tổng quan
-              </a>
-              <a href="#vi-tri" className="hover:text-[#12201C]">
-                Vị trí
-              </a>
-              <a href="#phan-khu" className="hover:text-[#12201C]">
-                Phân khu
-              </a>
-              <a href="#tien-ich" className="hover:text-[#12201C]">
-                Tiện ích
-              </a>
-              <a href="#phap-ly" className="hover:text-[#12201C]">
-                Pháp lý
-              </a>
-              <a href="#hoi-dap" className="hover:text-[#12201C]">
-                Hỏi đáp
-              </a>
+              {links
+                .filter((link) => link.primary || link.key === 'faq')
+                .map((link) => (
+                  <a key={link.key} href={link.href} className="hover:text-[#12201C]">
+                    {link.title}
+                  </a>
+                ))}
               <button
                 type="button"
                 onClick={() => navigate('projects')}
@@ -408,12 +232,15 @@ export function PublicSite() {
 
       {/* Mobile contact bar and desktop shortcuts */}
       <div
-        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-center gap-2 bg-white border-t border-[#DFD7CC] p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:flex-col sm:items-end sm:p-0 sm:border-0 sm:bg-transparent"
+        className="ml-contact fixed bottom-0 inset-x-0 z-40 flex items-center justify-center gap-2 bg-white border-t border-[#DFD7CC] p-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:flex-col sm:items-end sm:p-0 sm:border-0 sm:bg-transparent"
         aria-label="Liên hệ nhanh"
         data-testid="floating-contact-actions"
       >
-        {visibleSections.includes('contact') && !mobileMenuOpen && (
-          <a href="#dang-ky" className="sm:hidden flex-1 text-center py-3 rounded-full bg-[#F2DEB9] text-[#143C32] font-semibold text-sm">
+        {showContact && (
+          <a
+            href="#dang-ky"
+            className="sm:hidden flex-1 text-center py-3 rounded-full bg-[#F2DEB9] text-[#143C32] font-semibold text-sm"
+          >
             Nhận tư vấn
           </a>
         )}

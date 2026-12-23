@@ -62,11 +62,12 @@ export function GalleryNewsContactSection({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (selectedInterestPrefill) {
+    if (showContact && selectedInterestPrefill) {
       setInterest(selectedInterestPrefill);
       setSubmittedLeadName(null);
+      setSelectedInterestPrefill('');
     }
-  }, [selectedInterestPrefill]);
+  }, [showContact, selectedInterestPrefill, setSelectedInterestPrefill]);
 
   const filteredPhotos =
     galleryFilter === 'Tất cả'
@@ -301,7 +302,7 @@ export function GalleryNewsContactSection({
                 />
               </div>
 
-              <div className="lg:col-span-7">
+              <div id="tu-van" tabIndex={-1} className="lg:col-span-7">
                 <div className="bg-white text-[#17221E] rounded-2xl p-6 sm:p-8">
                   {submittedLeadName ? (
                     <div

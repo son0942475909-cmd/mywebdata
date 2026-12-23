@@ -141,21 +141,6 @@ html {
 [data-admin-theme='dark'] :is(input, textarea)::placeholder {
   color: #7d8a84;
 }
-
-.resort-hero h1 { font-family: Georgia, "Times New Roman", serif; }
-.resort-hero h1::after {
-  content: "";
-  display: block;
-  width: 5rem;
-  height: 2px;
-  margin-top: 1.25rem;
-  background: linear-gradient(90deg, #aa803e, #eddbb4);
-}
-.resort-hero a:focus-visible {
-  outline: 3px solid var(--accent-primary);
-  outline-offset: 4px;
-}
-#dang-ky { scroll-margin-top: 4rem; }
 @media (max-width: 639px) {
   #dang-ky :is(input, button), #qc-name, #qc-phone {
     font-size: 16px;

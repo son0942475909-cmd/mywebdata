@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Info } from 'lucide-react';
 import { SUBDIVISIONS } from '../../data/projectData';
 import { MY_LAM_SOURCE_SUMMARY } from '../../data/myLamFacts';
@@ -9,16 +9,19 @@ import { useSpringTown } from '../../services/store';
 interface SubdivisionsProductsSectionProps {
   showSubdivisions: boolean;
   showProducts: boolean;
-  onSelectInterest: (label: string) => void;
+  selectedSubdivision: SubdivisionId | 'ALL';
+  setSelectedSubdivision?: (zone: SubdivisionId | 'ALL') => void;
+  onSelectInterest?: (label: string) => void;
 }
 
 export function SubdivisionsProductsSection({
   showSubdivisions,
   showProducts,
   onSelectInterest,
+  selectedSubdivision,
+  setSelectedSubdivision,
 }: SubdivisionsProductsSectionProps) {
   const { units } = useSpringTown();
-  const [selectedSubdivision, setSelectedSubdivision] = useState<SubdivisionId | 'ALL'>('ALL');
 
   const publicFilteredUnits = useMemo(
     () => filterUnits(units, { subdivision: selectedSubdivision }),
@@ -114,21 +117,25 @@ export function SubdivisionsProductsSection({
                         </strong>
                       </span>
 
-                      <div className="flex items-center gap-4">
-                        <a
-                          href="#san-pham"
-                          onClick={() => setSelectedSubdivision(zone.id)}
-                          className="text-xs font-medium text-[#45544E] hover:text-[#12201C] underline underline-offset-4 whitespace-nowrap"
-                        >
-                          Xem bảng mẫu
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => onSelectInterest(`${zone.name} (${zone.area})`)}
-                          className="text-xs font-semibold text-[#1B4332] hover:opacity-80 whitespace-nowrap cursor-pointer"
-                        >
-                          Nhận tin mở bán →
-                        </button>
+                      <div className="flex flex-wrap items-center gap-4">
+                        {setSelectedSubdivision && (
+                          <a
+                            href="#san-pham"
+                            onClick={() => setSelectedSubdivision(zone.id)}
+                            className="text-xs font-medium text-[#45544E] hover:text-[#12201C] underline underline-offset-4 whitespace-nowrap"
+                          >
+                            Xem bảng mẫu
+                          </a>
+                        )}
+                        {onSelectInterest && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectInterest(`${zone.name} (${zone.area})`)}
+                            className="text-xs font-semibold text-[#1B4332] hover:opacity-80 whitespace-nowrap cursor-pointer"
+                          >
+                            Nhận tin mở bán →
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -140,10 +147,7 @@ export function SubdivisionsProductsSection({
       )}
 
       {showProducts && (
-        <section
-          id="san-pham"
-          className="bg-white border-y border-[#E2E7E4] py-16 lg:py-24"
-        >
+        <section id="san-pham" className="bg-white border-y border-[#E2E7E4] py-16 lg:py-24">
           <div className="max-w-7xl mx-auto px-6 lg:px-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
               {/* Left: Transparent Unannounced Status Summary (no unverified product counts) */}
@@ -167,8 +171,8 @@ export function SubdivisionsProductsSection({
                     </p>
                   </div>
                   <p className="text-xs text-[#52605A]">
-                    Bảng 8 mã căn bên cạnh là <strong>bảng hàng mẫu</strong> để minh họa tính năng
-                    tra cứu theo phân khu và luồng tư vấn — không phải giỏ hàng mở bán thật.
+                    Danh sách này là <strong>bảng hàng mẫu</strong> để minh họa tính năng tra cứu
+                    theo phân khu và luồng tư vấn — không phải giỏ hàng mở bán thật.
                   </p>
                 </div>
 
@@ -196,17 +200,16 @@ export function SubdivisionsProductsSection({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-semibold text-[#12201C]">
-                      Bảng hàng mẫu 8 căn (minh họa tra cứu)
+                      Bảng hàng mẫu · {publicFilteredUnits.length} căn
                     </h3>
                     <p className="text-xs text-[#52605A] mt-0.5">
-                      Dữ liệu mẫu đồng bộ với hệ thống quản lý — bấm &ldquo;Tư vấn →&rdquo; để nhận
-                      tin mở bán chính thức
+                      Dữ liệu minh họa, chưa phải bảng hàng mở bán chính thức.
                     </p>
                   </div>
 
                   {/* Interactive Filter Segmented Control */}
                   <div
-                    className="inline-flex items-center gap-1 p-1 bg-[#F1F4F2] rounded-lg"
+                    className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F1F4F2] rounded-lg"
                     role="group"
                     aria-label="Lọc bảng hàng mẫu theo phân khu"
                   >
@@ -214,7 +217,8 @@ export function SubdivisionsProductsSection({
                       <button
                         key={zone}
                         type="button"
-                        onClick={() => setSelectedSubdivision(zone)}
+                        aria-pressed={selectedSubdivision === zone}
+                        onClick={() => setSelectedSubdivision?.(zone)}
                         className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                           selectedSubdivision === zone
                             ? 'bg-white text-[#12201C] shadow-sm'
@@ -235,7 +239,7 @@ export function SubdivisionsProductsSection({
                           <th className="py-3 px-4">Mã mẫu</th>
                           <th className="py-3 px-4">Loại hình tham khảo</th>
                           <th className="py-3 px-4">Trạng thái mẫu</th>
-                          <th className="py-3 px-4 text-right">Hỗ trợ</th>
+                          {onSelectInterest && <th className="py-3 px-4 text-right">Hỗ trợ</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E6EBE8] text-sm">
@@ -251,9 +255,7 @@ export function SubdivisionsProductsSection({
                             </td>
                             <td className="py-3.5 px-4 align-top">
                               <span className="font-medium text-[#17221E]">{unit.type}</span>
-                              <span className="block text-xs text-[#52605A]">
-                                {unit.viewType}
-                              </span>
+                              <span className="block text-xs text-[#52605A]">{unit.viewType}</span>
                             </td>
                             <td className="py-3.5 px-4 align-top whitespace-nowrap">
                               <span
@@ -270,24 +272,26 @@ export function SubdivisionsProductsSection({
                                 {unit.status}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                disabled={unit.status === 'Đã bán'}
-                                onClick={() =>
-                                  onSelectInterest(
-                                    `Tư vấn mở bán · Phân khu ${unit.subdivision} (${unit.type} - mẫu ${unit.code})`,
-                                  )
-                                }
-                                className={`text-xs font-semibold transition-colors ${
-                                  unit.status === 'Đã bán'
-                                    ? 'text-[#94A3B8] cursor-not-allowed'
-                                    : 'text-[#0F5143] hover:underline underline-offset-4 cursor-pointer'
-                                }`}
-                              >
-                                {unit.status === 'Đã bán' ? 'Đã chốt (mẫu)' : 'Tư vấn →'}
-                              </button>
-                            </td>
+                            {onSelectInterest && (
+                              <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  disabled={unit.status === 'Đã bán'}
+                                  onClick={() =>
+                                    onSelectInterest(
+                                      `Tư vấn mở bán · Phân khu ${unit.subdivision} (${unit.type} - mẫu ${unit.code})`,
+                                    )
+                                  }
+                                  className={`text-xs font-semibold transition-colors ${
+                                    unit.status === 'Đã bán'
+                                      ? 'text-[#94A3B8] cursor-not-allowed'
+                                      : 'text-[#0F5143] hover:underline underline-offset-4 cursor-pointer'
+                                  }`}
+                                >
+                                  {unit.status === 'Đã bán' ? 'Đã chốt (mẫu)' : 'Tư vấn →'}
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -302,4 +306,3 @@ export function SubdivisionsProductsSection({
     </>
   );
 }
-

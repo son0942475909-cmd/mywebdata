@@ -16,7 +16,7 @@ export interface MyLamSubdivisionArea {
   description: string;
 }
 
-export type AmenityStatus = 'Đã hoạt động' | 'Sắp mở' | 'Đang xây' | 'Theo quy hoạch';
+export type AmenityStatus = 'Đã hoạt động' | 'Chờ xác nhận' | 'Sắp mở' | 'Đang xây' | 'Theo quy hoạch';
 
 export interface MyLamAmenity {
   id: string;
@@ -189,10 +189,10 @@ export const MY_LAM_AMENITIES: MyLamAmenity[] = [
   {
     id: 'am-4',
     name: 'Khu tắm khoáng công cộng Seiko Onsen',
-    status: 'Sắp mở',
+    status: 'Chờ xác nhận',
     summary:
-      'Tổ hợp tắm khoáng nóng công cộng chuẩn Nhật khai thác nguồn khoáng 67–69°C, dự kiến khai trương ngày 20/12/2026.',
-    sourceNote: 'Lịch dự kiến công bố trước thời điểm khai trương 20/12/2026',
+      'Khu tắm khoáng công cộng sử dụng nguồn khoáng 67–69°C. Lịch dự kiến là 20/12/2026, chưa có xác nhận mở cửa trong dữ liệu dự án.',
+    sourceNote: 'Lịch dự kiến theo thông tin đối chiếu ngày 13/12/2026',
   },
   {
     id: 'am-5',
@@ -280,10 +280,10 @@ export const MY_LAM_LEGAL_MILESTONES: MyLamLegalMilestone[] = [
   {
     id: 'ms-8',
     date: '20/12/2026',
-    title: 'Dự kiến khai trương Seiko Onsen công cộng',
+    title: 'Lịch dự kiến mở cửa Seiko Onsen công cộng',
     detail:
-      'Hạng mục tắm khoáng nóng công cộng chuẩn Nhật dự kiến mở cửa đón khách dịp cuối năm 2026.',
-    status: 'Sắp diễn ra',
+      'Đây là mốc dự kiến cho khu tắm khoáng nóng công cộng. Ngày mở cửa thực tế đang chờ xác nhận.',
+    status: 'Kế hoạch',
   },
   {
     id: 'ms-9',
@@ -366,7 +366,7 @@ export const MY_LAM_FAQS: MyLamFaqItem[] = [
     id: 'faq-8',
     question: 'Những tiện ích nào tại Mỹ Lâm đã hoạt động hoặc sắp mở?',
     answer:
-      'Từ tháng 11/2026, tổ hợp Vinpearl Onsen Resort (235 phòng), công viên VinWonders và phố thương mại J-Town đã đi vào hoạt động. Khu tắm khoáng công cộng Seiko Onsen dự kiến khai trương ngày 20/12/2026.',
+      'Từ tháng 11/2026, tổ hợp Vinpearl Onsen Resort (235 phòng), công viên VinWonders và phố thương mại J-Town đã đi vào hoạt động. Khu tắm khoáng công cộng Seiko Onsen có lịch dự kiến ngày 20/12/2026. Ngày mở cửa thực tế đang chờ xác nhận.',
   },
   {
     id: 'faq-9',

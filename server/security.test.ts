@@ -258,6 +258,10 @@ test('7. ALLOW_IPS bypasses limits/bans and missing TRUST_PROXY pauses IP ban in
 test('8. Security headers emit CSP, HSTS, anti-framing in production and support CSP_REPORT_ONLY', () => {
   const prodHeaders = buildSecurityHeaders({ isProduction: true, cspReportOnly: false });
   assert.ok(prodHeaders['Content-Security-Policy']?.includes("frame-ancestors 'none'"));
+  const directives = prodHeaders['Content-Security-Policy'].split('; ');
+  assert.deepEqual(directives.filter(d => d.includes('kuula.co')), [
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://kuula.co",
+  ]);
   assert.ok(prodHeaders['Strict-Transport-Security']?.includes('max-age=31536000'));
   assert.equal(prodHeaders['X-Content-Type-Options'], 'nosniff');
 

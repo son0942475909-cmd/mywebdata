@@ -248,7 +248,7 @@ export function buildSecurityHeaders(options: {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "script-src 'self' https://apis.google.com https://www.gstatic.com",
     "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com wss://*.firebaseio.com",
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://kuula.co",
     'report-uri /api/security/csp-report',
   ].join('; ');
 
